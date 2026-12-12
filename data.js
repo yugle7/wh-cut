@@ -101,7 +101,8 @@ const translations = {
 
         cut: "Собрать раскрой",
         fastCut: "Раскроить",
-        slowCut: "Улучшить раскрой",
+        slowCut: "Раскроить точнее",
+        slowCutError: "Не удалось раскроить точнее. Проверьте интернет и попробуйте еще раз",
 
         noPiecesTip: "Нет деталей",
         noSheetTip: "Не задан лист",
@@ -201,7 +202,8 @@ const translations = {
 
         cut: "Go to layout",
         fastCut: "Create layout",
-        slowCut: "Optimize cut",
+        slowCut: "Optimize layout",
+        slowCutError: "Could not optimize the layout. Check your connection and try again",
 
         cutTipDirection: "sets the grain direction for new parts. If a part is selected, changes the cutting direction only for that part",
         cutTipRotate: "rotates the selected part by 90° if rotation is allowed",

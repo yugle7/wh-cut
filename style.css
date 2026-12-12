@@ -600,6 +600,14 @@ ol {
     display: flex;
 }
 
+/* «Раскроить точнее» под последним листом */
+#slow-cut {
+    margin: 0 20px 20px;
+    font: inherit;
+    font-size: 14px;
+    color: gray;
+}
+
 .selected {
     --lightness: 50%;
     z-index: 10;

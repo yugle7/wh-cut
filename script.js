@@ -1085,7 +1085,7 @@ const createZone = (zone, i) => {
     q.style.aspectRatio = `${zone.width} / ${zone.height}`;
     area.appendChild(q);
 
-    dropArea.appendChild(area);
+    slowCutButton.before(area);
 }
 
 // Очистка листа: детали возвращаются в список, а пустой лист убирается
@@ -1214,7 +1214,7 @@ let scaleHtml;
 const setZones = () => {
     zones = getZones();
 
-    dropArea.replaceChildren();
+    dropArea.replaceChildren(slowCutButton);
     zones.forEach(createZone);
     scaleHtml = getScaleHtml();
 
@@ -1270,8 +1270,6 @@ const clearCutting = () => {
 
     setTakes();
     setZones();
-
-    slowCutButton.remove();
 }
 
 const cutOverlayScreen = document.getElementById('cut-overlay');
@@ -1283,16 +1281,12 @@ cutOverlayScreen.onclick = (e) => {
 const overlayCut = (cut) => {
     cutOverlayScreen.style.display = 'flex';
 
+    // спиннер висит, пока раскрой не закончится, в том числе ответ сервера
     requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-            const takes = takesRect();
-            const drops = dropsRect();
-
-            cut(drops, takes);
-            setTimeout(() => {
-                cuttingPage.style.gridTemplateRows = '1fr 6px auto';
-                cutOverlayScreen.style.display = 'none';
-            }, 0);
+        requestAnimationFrame(async () => {
+            await cut(dropsRect(), takesRect());
+            cuttingPage.style.gridTemplateRows = '1fr 6px auto';
+            cutOverlayScreen.style.display = 'none';
         });
     });
 }
@@ -1991,6 +1985,16 @@ const dropsRect = () => zones.flatMap(({drops}) => drops.filter(({busy}) => busy
 
 // 5.1 Раскрой на клиенте
 
+// Лист режется на полосы, полоса — на колонки одинаковых деталей.
+// Сколько лучших вариантов хранить: в точке полосы (по ширине), в точке листа (по высоте) и между листами
+const BEST_IN_STRIP = 3;
+const BEST_IN_SHEET = 3;
+const BEST_CUTS = 7;
+
+// Хеш остатков деталей: одинаковые остатки дают одно число, совпадение у разных практически невозможно
+const HASH = [];
+const hashOf = (counts) => counts.reduce((s, c, i) => s + c * (HASH[i] ??= Math.floor(Math.random() * 2 ** 36)), 0);
+
 const getVerticalPacks = (takes, counts) => {
     const dst = [];
 
@@ -2005,7 +2009,7 @@ const getVerticalPacks = (takes, counts) => {
             let busy = b;
 
             while (height <= line.height && takes.length <= counts[i]) {
-                dst.push({width: w, height, busy: busy, takes: [...takes]});
+                dst.push({width: w, height, busy, takes: [...takes], i, m: takes.length});
 
                 height += h;
                 busy += b;
@@ -2019,66 +2023,46 @@ const getVerticalPacks = (takes, counts) => {
     return dst.sort((a, b) => b.height - a.height || b.width - a.width).slice(0, 16);
 }
 
-const getStates = (packs, counts, fit) => {
-    const states = new Array(line.width + 1).fill(null);
-
-    for (let k = 0; k < packs.length; k++) {
-        const pack = packs[k];
-
-        if (fit && pack.height < line.height) break;
-
-        const s = {
-            busy: pack.busy, counts: getCounts([pack], [...counts]), k, left: 0
-        };
-
-        const l = pack.width;
-        states[l] ? states[l].push(s) : (states[l] = [s]);
-    }
-    return states;
-}
-
+// Лучшее заполнение полосы line колонками из packs: DP по ширине
 const cutHorizontalLine = (packs, counts, fit) => {
-    const states = getStates(packs, counts, fit);
+    const W = line.width;
+    const states = new Array(W + 1);
+    const hash = hashOf(counts);
+    let S = null;
 
-    let S;
-    const updateBestState = (s) => (!S || s.busy > S.busy || (s.busy === S.busy && s.k < S.k)) && (S = s);
-
-    states.forEach((q, left) => {
-        if (!q) return;
-
-        states[left] = q = getBestStates(q.sort((u, v) => v.busy - u.busy || u.k - v.k));
-        updateBestState(q[0]);
-
-        q.forEach(({busy, counts, k}, n) => {
-            for (; k < packs.length; k++) {
-                const pack = packs[k];
-
-                const l = left + pack.width;
-                if (l > line.width) continue;
-
-                const s = {
-                    busy: busy + pack.busy, counts: getCounts([pack], [...counts]), k, n, left
-                };
-                if (s.counts.every(n => n >= 0)) {
-                    states[l] ? states[l].push(s) : (states[l] = [s]);
-                }
-            }
-        })
+    // первая колонка задает высоту полосы, кроме последней полосы листа
+    packs.forEach((pack, k) => {
+        if (!fit || pack.height === line.height) {
+            (states[pack.width] ??= []).push({busy: pack.busy, hash: hash - HASH[pack.i] * pack.m, k, n: 0, left: 0});
+        }
     });
 
-    line.packs = [];
+    for (let left = 1; left <= W; left++) {
+        // точку, где заполнено не больше, чем левее, не продолжаем: левее остается больше места
+        if (!states[left] || (S && states[left].every(q => q.busy <= S.busy))) continue;
 
-    if (S) {
-        line.busy = S.busy;
-        line.packs.push(packs[S.k]);
-        while (S.left) {
-            S = states[S.left][S.n];
-            line.packs.push(packs[S.k]);
+        const q = states[left] = getBestStates(states[left].sort((u, v) => v.busy - u.busy || u.k - v.k), BEST_IN_STRIP);
+        S = q[0];
+
+        for (let n = 0; n < q.length; n++) {
+            const s = q[n];
+            // остатки деталей считаем только для сохраненных состояний
+            const rest = s.counts = (s.left ? states[s.left][s.n].counts : counts).slice();
+            rest[packs[s.k].i] -= packs[s.k].m;
+
+            for (let k = s.k; k < packs.length; k++) {
+                const {width, busy, i, m} = packs[k];
+                const l = left + width;
+                if (l <= W && rest[i] >= m && s.busy + busy > S.busy) {
+                    (states[l] ??= []).push({busy: s.busy + busy, hash: s.hash - HASH[i] * m, k, n, left});
+                }
+            }
         }
-        line.packs.reverse();
-    } else {
-        line.busy = 0;
     }
+
+    line.packs = [];
+    line.busy = S ? S.busy : 0;
+    for (; S; S = S.left ? states[S.left][S.n] : null) line.packs.unshift(packs[S.k]);
     calcFree();
 }
 
@@ -2134,23 +2118,20 @@ const getCounts = (packs, counts) => {
     return counts;
 }
 
-const getBestStates = (src, n = 7) => {
+// Первые n состояний с разными остатками деталей
+const getBestStates = (src, n) => {
     const dst = [];
-    let C = null;
     for (const q of src) {
-        const c = JSON.stringify(q.counts);
-        if (c !== C) {
-            C = c;
-            dst.push(q);
-            if (dst.length === n) break;
-        }
+        if (dst.length && dst.at(-1).hash === q.hash) continue;
+        dst.push(q);
+        if (dst.length === n) break;
     }
     return dst;
 }
 
 const cutHorizontalLines = (width, height, takes) => {
-    let S = {busy: 0, free: 0, packs: [], counts: takes.map(q => q[3]), n: null};
-    const updateBestState = (s) => (s.busy > S.busy || (s.busy === S.busy && s.free > S.free)) && (S = s);
+    const counts = takes.map(q => q[3]);
+    let S = {busy: 0, free: 0, packs: [], counts, hash: hashOf(counts), n: null};
 
     line = {width};
 
@@ -2160,8 +2141,10 @@ const cutHorizontalLines = (width, height, takes) => {
     states.forEach((q, top) => {
         if (!q) return;
 
-        states[top] = q = getBestStates(q.sort((u, v) => v.busy - u.busy || v.free - u.free));
-        updateBestState(q[0]);
+        states[top] = q = getBestStates(q.sort((u, v) => v.busy - u.busy || v.free - u.free), BEST_IN_SHEET);
+        // высоту, на которой заполнено не больше, чем выше, не продолжаем
+        if (top && q[0].busy <= S.busy) return;
+        S = q[0];
 
         q.forEach(({busy, counts}, n) => {
             line.height = height - top;
@@ -2173,27 +2156,31 @@ const cutHorizontalLines = (width, height, takes) => {
                 cutHorizontalLine(packs, counts, top + h < height);
                 if (!line.busy) break;
 
-                const s = {
-                    busy: busy + line.busy,
-                    free: line.free,
-                    packs: line.packs,
-                    counts: getCounts(line.packs, [...counts]),
-                    top,
-                    n
-                }
+                const rest = getCounts(line.packs, [...counts]);
+                const s = {busy: busy + line.busy, free: line.free, packs: line.packs, counts: rest, hash: hashOf(rest), top, n};
                 const t = top + h;
                 states[t] ? states[t].push(s) : (states[t] = [s]);
             }
         });
     });
 
-    S.rects = [];
+    const lines = [];
+    for (let s = S; s.busy; s = states[s.top][s.n]) lines.push(s.packs);
 
-    let s = S;
-    while (s.busy) {
-        S.rects = [...getLineRects(s.packs, takes, s.top), ...S.rects];
-        s = states[s.top][s.n];
-    }
+    // полосы от широкой к узкой: свободные места справа складываются в лесенку и сливаются в крупный остаток
+    const used = (packs) => packs.reduce((w, q) => w + q.width, 0);
+    lines.sort((a, b) => used(b) - used(a));
+
+    // free — самый большой целый остаток: справа от полосы и до низа листа
+    let top = 0;
+    S.free = 0;
+    S.rects = lines.flatMap(packs => {
+        S.free = Math.max(S.free, (width - used(packs)) * (height - top));
+        const rects = getLineRects(packs, takes, top);
+        top += Math.max(...packs.map(q => q.height));
+        return rects;
+    });
+    S.free = Math.max(S.free, width * (height - top));
     return S;
 }
 
@@ -2204,7 +2191,7 @@ const cutVerticalLines = (width, height, takes) => {
     return dst;
 }
 
-const fastCut = (drops, takes, n = 7) => {
+const fastCut = (drops, takes, n = BEST_CUTS) => {
     let src = [{busy: 0, free: 0, rects: [], takes}];
 
     for (const [width, height] of drops) {
@@ -2234,25 +2221,25 @@ const fastCut = (drops, takes, n = 7) => {
 
 // 5.2 Раскрой на сервере
 
-const slowCut = (drops, takes) => {
-    fetch(ALGO_URL, {
-        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({drops, takes})
+const slowCut = (drops, takes) => fetch(ALGO_URL, {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({drops, takes})
+})
+    .then(response => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.json();
     })
-        .then(response => {
-            if (!response.ok) {
-                throw new Error(`HTTP ${response.status}`);
-            }
-            return response.json();
-
-        })
-        .then(rects => {
-            rects && addRects(rects, drops);
-            syncSheets();
-        })
-        .catch(error => {
-            console.error(error);
-        });
-}
+    .then(rects => {
+        rects && addRects(rects, drops);
+        syncSheets();
+    })
+    .catch(error => {
+        console.error(error);
+        // возвращаем раскрой, который был до запроса
+        clearCutting();
+        loadCut();
+        syncSheets();
+        alert(S.slowCutError);
+    });
 
 // Пока остаются детали, которые помещаются на лист, раскраиваем их на новый пустой лист внизу
 const autoCut = (drops, rects) => {
@@ -2270,8 +2257,8 @@ fastCutButton.onclick = (e) => {
     overlayCut(autoCut);
 }
 
-slowCutButton.onclick = (e) => {
-    e.preventDefault();
+slowCutButton.onclick = () => {
+    saveCut();
     clearCutting();
     overlayCut(slowCut);
 }
@@ -2343,7 +2330,8 @@ const findDrag = ([left, top, width, height], rects) => {
 
 const addCut = (drop, rects, create = true) => {
     if (!rects.length) {
-        createDrop(asDrop(drop, false));
+        // место тоньше пропила уходит в опилки, остатком его не показываем
+        if (drop[2] > task.kerf && drop[3] > task.kerf) createDrop(asDrop(drop, false));
         return;
     }
     if (create) {
