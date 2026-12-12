@@ -97,12 +97,11 @@ const translations = {
         save: "Сохранить",
         delete: "Удалить",
         revert: "Вернуть",
-        close: "Закрыть",
+        clear: "Очистить",
 
         cut: "Собрать раскрой",
         fastCut: "Раскроить",
         slowCut: "Улучшить раскрой",
-        manualCut: "Пересобрать вручную",
 
         noPiecesTip: "Нет деталей",
         noSheetTip: "Не задан лист",
@@ -198,12 +197,11 @@ const translations = {
         save: "Save",
         delete: "Delete",
         revert: "Revert",
-        close: "Close",
+        clear: "Clear",
 
         cut: "Go to layout",
         fastCut: "Create layout",
         slowCut: "Optimize cut",
-        manualCut: "Manual cut",
 
         cutTipDirection: "sets the grain direction for new parts. If a part is selected, changes the cutting direction only for that part",
         cutTipRotate: "rotates the selected part by 90° if rotation is allowed",

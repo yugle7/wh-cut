@@ -1,6 +1,6 @@
 const GHPATH = "/wh-cut";
 const APP_PREFIX = "whCut_";
-const VERSION = "1.0.130";
+const VERSION = "1.0.131";
 
 const URLS = [
     `${GHPATH}/`,

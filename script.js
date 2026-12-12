@@ -134,10 +134,12 @@ const pieceCountInput = document.getElementById('piece-count');
 const pieceTextInput = document.getElementById('piece-text');
 const pieceExtraInput = document.getElementById('piece-extra');
 
-const pieceEdgingUpInput = document.getElementById('piece-edging-up');
-const pieceEdgingDownInput = document.getElementById('piece-edging-down');
-const pieceEdgingLeftInput = document.getElementById('piece-edging-left');
-const pieceEdgingRightInput = document.getElementById('piece-edging-right');
+const pieceEdgingInputs = {
+    up: document.getElementById('piece-edging-up'),
+    down: document.getElementById('piece-edging-down'),
+    left: document.getElementById('piece-edging-left'),
+    right: document.getElementById('piece-edging-right')
+};
 
 // 4. Редактор раскроя
 
@@ -169,7 +171,6 @@ const printPage = document.getElementById('print');
 
 const edgingIcons = ['line', 'dash',  'wave'];
 const edgingThicks = Array(edgingIcons.length).fill(null);
-
 
 const toDate = (isoDate) => {
     if (!isoDate) return '';
@@ -223,14 +224,10 @@ let page = mainPage;
 let tasks = [];
 let task = null;
 
-let toLeft = true;
-let toTop = true;
-
 // 2. Параметры задачи
 
 let form = null;
 let link = null;
-let item = null;
 
 let items = null;
 let links = null;
@@ -260,7 +257,6 @@ let scalePdf;
 let line;
 
 const changePage = (p) => {
-    console.log('changePage')
     if (page === p) return;
     page.classList.add("hidden");
     page = p;
@@ -275,40 +271,30 @@ toMainButton.onclick = () => {
     document.title = S.appName;
 }
 
-createTaskButton.onclick = async () => {
-    await createTask();
+createTaskButton.onclick = () => {
+    createTask();
     setTask();
     changePage(settingPage);
 
     addTask();
 };
 
-const toTask = async (e) => {
-    e.preventDefault()
-
+const toTask = (e) => {
+    e.preventDefault();
     changePage(settingPage);
-    scrapsList.replaceChildren();
-    edgingsList.replaceChildren();
-    piecesList.replaceChildren();
-
-    await loadTask(e.currentTarget.id);
+    task = tasks[e.currentTarget.id];
     setTask();
 }
 
 // 1.1 Отображение данных
 
+const taskHtml = (q) => `<li id="${q.id}" onclick="toTask(event)">${getTaskTitle(q)}</li>`;
 
-const addTask = () => {
-    const q = document.createElement('li')
-    q.innerText = getTaskTitle(task);
-    q.id = task.id;
-    q.onclick = toTask;
-    tasksList.appendChild(q);
-}
+const addTask = () => tasksList.insertAdjacentHTML('beforeend', taskHtml(task));
 
 // 1.2 Получение данных
 
-const loadTasks = async () => {
+const loadTasks = () => {
     const t = localStorage.getItem('tasks');
     tasks = t ? JSON.parse(t).filter(Boolean) : [];
     if (!tasks.length) tasks = [testTask];
@@ -325,7 +311,7 @@ const loadTasks = async () => {
 };
 
 const setTasks = () => {
-    tasksList.innerHTML = tasks.map(q => `<li id="${q.id}" onclick="toTask(event)" >${getTaskTitle(q)}</li>`).join('\n');
+    tasksList.innerHTML = tasks.map(taskHtml).join('\n');
 }
 
 // 1.3 Изменение темы
@@ -334,35 +320,21 @@ let dark;
 
 const setTheme = () => {
     htmlElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-    themeColorMeta.content = getComputedStyle(htmlElement).getPropertyValue('--bg-primary').trim()
+    moon.classList.toggle('hidden', !dark);
+    sun.classList.toggle('hidden', dark);
+    themeColorMeta.content = getComputedStyle(htmlElement).getPropertyValue('--bg-primary').trim();
 }
 
 const loadTheme = () => {
     const q = localStorage.getItem('dark');
     dark = q ? q === 'true' : window.matchMedia('(prefers-color-scheme: dark)').matches;
     setTheme();
-    if (dark) {
-        moon.classList.remove('hidden');
-    } else {
-        sun.classList.remove('hidden');
-    }
-}
-
-const saveTheme = () => {
-    if (dark) {
-        moon.classList.remove('hidden');
-        sun.classList.add('hidden');
-    } else {
-        moon.classList.add('hidden');
-        sun.classList.remove('hidden');
-    }
-    setTheme();
-    localStorage.setItem('dark', dark);
 }
 
 changeThemeButton.onclick = () => {
     dark = !dark;
-    saveTheme();
+    setTheme();
+    localStorage.setItem('dark', dark);
 }
 
 // 2. Настройки задачи раскроя
@@ -394,7 +366,7 @@ const materialHtml = () => `<div><span>${task.material || S.material}</span><spa
 
 const toSheetHtml = (
     {width, height, edge, rotated, depth}
-) => `<div>${width}${rotated ? o : x}${height}${v}${valueHtml(edge, S.mm)}</span><span></span>${valueHtml(depth, S.mm)}</div>`;
+) => `<div>${width}${rotated ? o : x}${height}${v}${valueHtml(edge, S.mm)}<span></span>${valueHtml(depth, S.mm)}</div>`;
 
 const toScrapHtml = (
     {width, height, edge, count}
@@ -417,6 +389,8 @@ const toPieceHtml = ({width, height, rotated, edging, count, text, extra}) => {
     return `<div>${w}${rotated ? o : x}${h}${textHtml(text)}${e}${valueHtml(count, S.pcs)}</div>`
 }
 
+const listHtml = (items, toHtml, toForm) => items.map((q, i) => `<li><button type="button" onclick="toEdit(event, ${i}, ${toForm})">${toHtml(q)}</button></li>`).join('\n');
+
 const clearFields = () => form.querySelectorAll('input,textarea').forEach(q => q.value = '')
 
 // 2.2 Заполнение полей задачи
@@ -425,7 +399,7 @@ const getTaskTitle = ({title, material, finish, start}) => title || material || 
 
 const setTask = () => {
     taskTitleInput.value = task.title;
-    document.title = task.title || 'whCut';
+    document.title = getTaskTitle(task) || S.appName;
 
     sheetRotated = task.sheet.rotated;
 
@@ -440,10 +414,10 @@ const setTask = () => {
     edgingThicks.fill(null);
     task.edgings.forEach(({line, thick}) => (edgingThicks[line] = thick));
 
-    scrapsList.innerHTML = task.scraps.map((q, i) => `<li><button type="button" onclick="toEdit(event, ${i}, toScrapForm)">${toScrapHtml(q)}</button></li>`).join('\n')
-    edgingsList.innerHTML = task.edgings.map((q, i) => `<li><button type="button" onclick="toEdit(event, ${i}, toEdgingForm)">${toEdgingHtml(q)}</button></li>`).join('\n')
-    rollsList.innerHTML = task.rolls.map((q, i) => `<li><button type="button" onclick="toEdit(event, ${i}, toRollForm)">${toRollHtml(q)}</button></li>`).join('\n')
-    piecesList.innerHTML = task.pieces.map((q, i) => `<li><button type="button" onclick="toEdit(event, ${i}, toPieceForm)">${toPieceHtml(q)}</button></li>`).join('\n');
+    scrapsList.innerHTML = listHtml(task.scraps, toScrapHtml, 'toScrapForm');
+    edgingsList.innerHTML = listHtml(task.edgings, toEdgingHtml, 'toEdgingForm');
+    rollsList.innerHTML = listHtml(task.rolls, toRollHtml, 'toRollForm');
+    piecesList.innerHTML = listHtml(task.pieces, toPieceHtml, 'toPieceForm');
 
     copyTaskToForm();
     copySheetToForm();
@@ -452,7 +426,6 @@ const setTask = () => {
 }
 
 taskTitleInput.onblur = () => {
-    console.log('taskTitleInput.onblur')
     task.title = taskTitleInput.value;
     saveTask();
 }
@@ -480,7 +453,6 @@ const copyTaskToForm = () => {
 }
 
 const updateTask = () => {
-    console.log('updateTask')
     task.start = taskStartInput.value;
     task.finish = taskFinishInput.value;
     task.material = taskMaterialInput.value;
@@ -526,16 +498,14 @@ const copySheetToForm = () => {
 }
 
 sheetRotatedInput.onclick = (e) => {
-    console.log('sheetRotatedInput')
     e.preventDefault();
     e.stopPropagation();
-    if (isKeyboardOpen()) sheetHeightInput.focus();
+    keepKeyboard(sheetHeightInput);
     sheetRotated = !sheetRotated;
     sheetRotatedInput.innerHTML = sheetRotated ? o : x;
 }
 
 const updateSheet = () => {
-    console.log('updateSheet')
     const width = toInt(sheetWidthInput);
     const height = toInt(sheetHeightInput);
 
@@ -552,7 +522,6 @@ const updateSheet = () => {
 taskForm.onclick = sheetForm.onclick = (e) => e.stopPropagation();
 updateSheetButton.onclick = (e) => toUpdate(e, toSheetForm);
 
-
 const toSheetForm = () => {
     update = updateSheet;
     updateButton = updateSheetButton;
@@ -560,11 +529,9 @@ const toSheetForm = () => {
     focusInput = sheetWidthInput;
 }
 
-
 // 2.3 Добавление и обновление обрезка
 
 const copyScrapToForm = ({width, height, edge, count}) => {
-    console.log('copyScrapToForm')
     scrapWidthInput.value = width;
     scrapHeightInput.value = height;
     scrapEdgeInput.value = edge;
@@ -597,8 +564,6 @@ const toScrapForm = () => {
 // 2.4 Добавление и обновление кромки
 
 const copyEdgingToForm = ({line, thick, text}) => {
-    console.log('copyEdgingToForm')
-
     edgingLine = line;
     edgingLineInput.innerHTML = lineHtml(line);
 
@@ -622,7 +587,6 @@ const toEdgingForm = () => {
 }
 
 const updateEdgingItem = () => {
-    console.log('updateEdgingItem')
     if (edgingLine == null) return;
 
     if (edgingThickInput.value) {
@@ -671,8 +635,6 @@ const toRollForm = () => {
 }
 
 const copyRollToForm = ({line, inner, outer}) => {
-    console.log('copyRollToForm')
-
     edgingLine = line;
     rollEdgingInput.innerHTML = lineHtml(line);
 
@@ -695,7 +657,6 @@ const updateRollItem = () => {
 // 2.5 Добавление и обновление детали
 
 const copyPieceToForm = ({width, height, rotated, count, edging, text, extra}) => {
-    console.log('copyPieceToForm');
     pieceWidthInput.value = width;
     pieceHeightInput.value = height;
 
@@ -708,11 +669,12 @@ const copyPieceToForm = ({width, height, rotated, count, edging, text, extra}) =
 
     pieceCountInput.value = count;
 
+    setPieceEdging({...edging}); // копия: правка кромок не должна менять деталь до сохранения
+}
+
+const setPieceEdging = (edging) => {
     pieceEdging = edging;
-    pieceEdgingUpInput.innerHTML = lineHtml(edging.up);
-    pieceEdgingDownInput.innerHTML = lineHtml(edging.down);
-    pieceEdgingLeftInput.innerHTML = lineHtml(edging.left);
-    pieceEdgingRightInput.innerHTML = lineHtml(edging.right);
+    for (const k in pieceEdgingInputs) pieceEdgingInputs[k].innerHTML = lineHtml(edging[k]);
 }
 
 const toPieceForm = () => {
@@ -736,7 +698,6 @@ const fitSheet = (width, height, rotated) => {
 }
 
 const updatePieceItem = () => {
-    console.log('updatePieceItem');
     const width = toInt(pieceWidthInput);
     const height = toInt(pieceHeightInput);
     const count = toInt(pieceCountInput) || 1;
@@ -751,7 +712,6 @@ const updatePieceItem = () => {
 // 2.8 Навигация по форме
 
 const updateLink = () => {
-    console.log('updateLink');
     if (items[index]) {
         links.children[index].firstChild.innerHTML = toHtml(items[index]);
         links.children[index].classList.remove('hidden');
@@ -777,8 +737,6 @@ const toCancel = () => {
 
 const toSave = () => {
     if (!form) return;
-    console.log('toSave');
-
     if (form === taskForm || form === sheetForm) {
         update();
         updateButton.classList.remove('hidden');
@@ -794,8 +752,6 @@ const toSave = () => {
 
     form = null;
 }
-
-
 
 const toDelete = (e) => {
     if (created) {
@@ -819,7 +775,6 @@ const toDelete = (e) => {
 }
 
 const toEdit = (e, i, f) => {
-    console.log('toEdit')
     e.stopPropagation();
     toSave();
 
@@ -829,10 +784,9 @@ const toEdit = (e, i, f) => {
     deleteButton.innerText = S.delete;
 
     link = links.children[i];
-    item = items[i];
     index = i;
 
-    copyToForm(item);
+    copyToForm(items[i]);
     sizeFields();
 
     link.after(form);
@@ -926,22 +880,9 @@ document.addEventListener('dblclick', handleDoubleClick);
 document.addEventListener('touchstart', handleTouchStart, {passive: true});
 document.addEventListener('touchend', handleTouchEnd, {passive: false});
 
-// 2.9 Переключение между формами
-
-const toCreateItem = () => {
-    created = true;
-    index = items.length;
-    items.push(null);
-}
-
 // 2.10 Отправка и получение данных
 
-const loadTask = async (id) => {
-    task = tasks[id];
-}
-
-const saveTask = async () => {
-    console.log('saveTask');
+const saveTask = () => {
     localStorage.setItem('tasks', JSON.stringify(tasks));
     const title = getTaskTitle(task);
     if (title !== document.title) {
@@ -949,17 +890,16 @@ const saveTask = async () => {
     }
 }
 
-
-const removeTask = async () => {
+const removeTask = () => {
     document.getElementById(task.id).remove();
-    document.title = 'whCut';
+    document.title = S.appName;
     changePage(mainPage);
     tasks[task.id] = null;
     localStorage.setItem('tasks', JSON.stringify(tasks));
     task = form = null;
 }
 
-const createTask = async () => {
+const createTask = () => {
     task = structuredClone(defaultTask);
     task.id = tasks.length
     task.start = new Date().toISOString().slice(0, 10);
@@ -969,62 +909,44 @@ const createTask = async () => {
 
 // 2.10 Изменения настроек
 
+// Нажатие на переключатель не закрывает открытую клавиатуру
+const keepKeyboard = (input) => isKeyboardOpen() && input.focus({preventScroll: true});
+
+const isKeyboardOpen = () => window.innerHeight - window.visualViewport.height > 100;
+
 rollEdgingInput.onclick = (e) => {
     e.preventDefault();
-    if (isKeyboardOpen()) rollInnerInput.focus({preventScroll: true});
+    keepKeyboard(rollInnerInput);
     edgingLine = getNextLine(true);
     rollEdgingInput.innerHTML = lineHtml(edgingLine);
 }
 
 edgingLineInput.onclick = (e) => {
     e.preventDefault();
-    if (isKeyboardOpen()) edgingThickInput.focus({preventScroll: true});
+    keepKeyboard(edgingThickInput);
     edgingLine = getNextLine(false);
     edgingLineInput.innerHTML = lineHtml(edgingLine);
 }
 
-pieceEdgingUpInput.onclick = (e) => {
-    e.preventDefault();
-    if (isKeyboardOpen()) pieceWidthInput.focus({preventScroll: true});
-    pieceEdging.up = getNextEdgingLine(pieceEdging.up);
-    pieceEdgingUpInput.innerHTML = lineHtml(pieceEdging.up);
-}
-
-pieceEdgingDownInput.onclick = (e) => {
-    e.preventDefault();
-    if (isKeyboardOpen()) pieceWidthInput.focus({preventScroll: true});
-    pieceEdging.down = getNextEdgingLine(pieceEdging.down);
-    pieceEdgingDownInput.innerHTML = lineHtml(pieceEdging.down);
-}
-
-pieceEdgingLeftInput.onclick = (e) => {
-    e.preventDefault();
-    if (isKeyboardOpen()) pieceHeightInput.focus({preventScroll: true});
-    pieceEdging.left = getNextEdgingLine(pieceEdging.left);
-    pieceEdgingLeftInput.innerHTML = lineHtml(pieceEdging.left);
-}
-
-pieceEdgingRightInput.onclick = (e) => {
-    e.preventDefault();
-    if (isKeyboardOpen()) pieceHeightInput.focus({preventScroll: true});
-    pieceEdging.right = getNextEdgingLine(pieceEdging.right);
-    pieceEdgingRightInput.innerHTML = lineHtml(pieceEdging.right);
-}
-
-function isKeyboardOpen() {
-    return (window.innerHeight - window.visualViewport.height) > 100;
+for (const [k, q] of Object.entries(pieceEdgingInputs)) {
+    q.onclick = (e) => {
+        e.preventDefault();
+        keepKeyboard(k === 'up' || k === 'down' ? pieceWidthInput : pieceHeightInput);
+        pieceEdging[k] = getNextEdgingLine(pieceEdging[k]);
+        q.innerHTML = lineHtml(pieceEdging[k]);
+    }
 }
 
 pieceRotatedInput.onclick = (e) => {
     e.preventDefault();
-    if (isKeyboardOpen()) pieceHeightInput.focus({preventScroll: true});
+    keepKeyboard(pieceHeightInput);
     pieceRotated = !pieceRotated;
     pieceRotatedInput.innerHTML = pieceRotated ? o : x;
 }
 
 pieceExtraInput.onclick = (e) => {
     e.preventDefault();
-    if (isKeyboardOpen()) pieceCountInput.focus({preventScroll: true});
+    keepKeyboard(pieceCountInput);
     pieceExtra = !pieceExtra;
     pieceExtraInput.innerHTML = iconHtml(pieceExtra ? 'save' : 'cancel');
 }
@@ -1064,14 +986,11 @@ const clearScrapForm = () => {
 }
 
 const clearPieceForm = () => {
-    console.log('clearPieceForm')
     pieceRotated = sheetRotated;
     pieceExtra = false;
-    pieceRotatedInput.innerHTML = iconHtml(pieceRotated ? 'o' : 'x');
-    pieceExtraInput.innerHTML = iconHtml(pieceExtra ? 'save' : 'cancel');
-
-    pieceEdging = {left: null, up: null, right: null, down: null};
-    pieceEdgingUpInput.innerHTML = pieceEdgingDownInput.innerHTML = pieceEdgingLeftInput.innerHTML = pieceEdgingRightInput.innerHTML = lineHtml(null);
+    pieceRotatedInput.innerHTML = pieceRotated ? o : x;
+    pieceExtraInput.innerHTML = iconHtml('cancel');
+    setPieceEdging({left: null, up: null, right: null, down: null});
 }
 
 // 3. Редактор раскроя
@@ -1113,61 +1032,51 @@ const widthHeightHtml = (width, height, rotated, i) => `${width}${rotated ? oHtm
 
 const getColors = n => [...Array(n)].map((_, i) => `hsl(${i / n * 360}, var(--saturation), var(--lightness))`);
 
-const takeSizesHtml = (width, height, rotated, i) => `<button class="sizes">${widthHeightHtml(width, height, rotated, i)}</button>`;
-const takePieceHtml = (width, height, i) => `<div class="piece" style="width: ${d(width / task.width)}; aspect-ratio: ${width} / ${height}; background-color: ${colors[i]}" data-i="${i}"></div>`;
-const takeCountHtml = (count) => `${valueHtml(count, S.pcs)}`;
-
-const takeHtml = (width, height, rotated, count, i) => `<div class="take">
-    ${takeCountHtml(count)}
-    ${takePieceHtml(width, height, i)}
-    ${takeSizesHtml(width, height, rotated, i)}
+const takeHtml = ({width, height, rotated, count}, i) => `<div class="take">
+    ${valueHtml(count, S.pcs)}
+    <div class="piece" style="width: ${d(width / task.width)}; aspect-ratio: ${width} / ${height}; background-color: ${colors[i]}" data-i="${i}"></div>
+    <button class="sizes">${widthHeightHtml(width, height, rotated, i)}</button>
 </div>`;
 
 const onTakeUp = (e, i) => {
     e.preventDefault();
-    console.log('onTakeUp')
     if (!down) return;
     take = takes[i];
     toSelect(take);
 }
 
 const onTakeDown = (e) => {
-    console.log('onTakeDown')
     e.currentTarget.releasePointerCapture(e.pointerId);
     onPointerDown(e, dragTake);
 }
 
 const setTakes = () => {
-    takes = pieces.map(({width, height, rotated, count}) => ({
-        width, height, rotated, count
-    }));
-
-    takeArea.innerHTML = takes.map((
-        {width, height, rotated, count},
-        i) => takeHtml(width, height, rotated, count, i)).join('');
+    takes = pieces.map(({width, height, rotated, count}) => ({width, height, rotated, count}));
+    takeArea.innerHTML = takes.map(takeHtml).join('');
 
     takeArea.childNodes.forEach((q, i) => {
-        q = q.children[1];
-
-        q.onpointerup = (e) => onTakeUp(e, i);
-        q.onpointercancel = (e) => onTakeUp(e, i);
+        q = takes[i].html = q.children[1];
+        q.onpointerup = q.onpointercancel = (e) => onTakeUp(e, i);
         q.onpointerdown = onTakeDown;
-        takes[i].html = q
     });
 }
 
 // 3.4 Отображение мест вставки
 
 const createZone = (zone, i) => {
-    console.log('createZone')
-
     const area = document.createElement('DIV');
     area.classList.add("area");
 
     const title = document.createElement('H4');
-    title.classList.add('center');
+    title.style.width = p(zone.width / task.width);
     title.innerHTML = widthHeightHtml(zone.width, zone.height);
     area.appendChild(title);
+
+    // очистить можно только лист, обрезки отображаются всегда
+    if (zone.i < 0) {
+        title.insertAdjacentHTML('beforeend', `<button>${S.clear}</button>`);
+        title.lastElementChild.onclick = () => clearZone(zone);
+    }
 
     const q = zone.html = document.createElement('DIV');
     q.classList.add('zone');
@@ -1179,9 +1088,15 @@ const createZone = (zone, i) => {
     dropArea.appendChild(area);
 }
 
-const createDrop = (drop) => {
-    console.log('createDrop')
+// Очистка листа: детали возвращаются в список, а пустой лист убирается
+const clearZone = (z) => {
+    toSelect(null);
+    z.drags.forEach(q => q.html && incTakeCount(takes[q.take]));
+    z.drags = [];
+    syncSheets();
+}
 
+const createDrop = (drop) => {
     const q = drop.html = document.createElement('DIV');
     q.classList.add('drop');
 
@@ -1194,40 +1109,37 @@ const createDrop = (drop) => {
     q.style.width = p(drop.width / zone.width);
     q.style.height = p(drop.height / zone.height);
 
-    q.onpointerup = dropDrag;
-    q.onpointercancel = dropDrag;
+    q.onpointerup = q.onpointercancel = dropDrag;
 
     if (drop.busy === false) zone.html.appendChild(q);
     q.innerHTML = sizeHtml(drop.width, drop.height, drop.width * scaleHtml, drop.height * scaleHtml);
 }
 
+// Деталь из сохраненного или автоматического раскроя
 const createDrag = (drag) => {
-    console.log('createDrag')
-
     const q = drag.html = document.createElement('DIV');
     setTake(drag);
 
-    q.dataset.i = zone.drags.length.toString();
-    zone.drags.push(drag);
-
-    q.style.position = 'absolute';
-    q.style.cursor = 'grab';
     q.style.zIndex = '9999';
-    q.style.left = p(drag.left / zone.width);
-    q.style.top = p(drag.top / zone.height);
-    q.style.width = p(drag.width / zone.width);
     q.style.aspectRatio = `${drag.width} / ${drag.height}`;
-    q.style.backgroundColor = colors[drag.take]
-    q.style.pointerEvents = 'auto';
-    q.style.touchAction = 'none';
-
-    q.onpointerdown = (e) => onPointerDown(e, dragDrop);
-    q.onpointerup = onDragClick;
-    q.onpointercancel = onDragClick;
-
-    zone.html.appendChild(q);
+    q.style.backgroundColor = colors[drag.take];
+    placeDrag(drag);
 }
 
+// Ставит деталь в текущую зону на ее место
+const placeDrag = (drag) => {
+    const q = drag.html;
+    Object.assign(q.style, {
+        position: 'absolute', cursor: 'grab', pointerEvents: 'auto', touchAction: 'none',
+        left: p(drag.left / zone.width), top: p(drag.top / zone.height), width: p(drag.width / zone.width)
+    });
+    q.onpointerdown = (e) => onPointerDown(e, dragDrop);
+    q.onpointerup = q.onpointercancel = onDragClick;
+
+    q.dataset.i = zone.drags.length;
+    zone.drags.push(drag);
+    zone.html.appendChild(q);
+}
 
 // 3.5 Оценка количества зон
 
@@ -1240,20 +1152,13 @@ const zoneJson = ({width, height, edge, i = -1}) => ({
     width, height, edge: edge || 0, i, drops: [dropJson(width, height, edge || 0)], drags: []
 });
 
-const getDrops = () => {
-    const dst = scraps.map(({width, height, edge}) => ({
-        width: width - 2 * edge + task.kerf, height: height - 2 * edge + task.kerf
-    }));
-    return dst.sort((a, b) => b.width + b.height - a.width - a.height);
-}
+// Как и в автораскрое, к листу и деталям прибавляем по пропилу: n деталей с n-1 резами помещаются, если n·(w+k) ≤ W+k
+const padded = ({width, height, edge}) => ({
+    width: width - 2 * (edge || 0) + task.kerf, height: height - 2 * (edge || 0) + task.kerf
+});
 
-const sheetJson = () => {
-    const {width, height, edge} = task.sheet;
-    const e = edge || 0;
-    return {
-        width: width - 2 * e + task.kerf, height: height - 2 * e + task.kerf
-    };
-}
+// scraps уже развернуты по количеству (toScraps): один элемент — один обрезок
+const getDrops = () => scraps.map(padded).sort((a, b) => b.width + b.height - a.width - a.height);
 
 const getTakes = () => {
     const dst = pieces.map(({width, height, rotated, count}) => ({
@@ -1267,7 +1172,7 @@ const getZones = () => {
 
     const drops = getDrops();
     const takes = getTakes();
-    const sheet = sheetJson();
+    const sheet = padded(task.sheet);
 
     takes.forEach(({width, height, rotated, count}) => {
         const match = (q) => (width <= q.width && height <= q.height) || (rotated && height <= q.width && width <= q.height);
@@ -1307,10 +1212,9 @@ const getZones = () => {
 let scaleHtml;
 
 const setZones = () => {
-    console.log('setZones');
     zones = getZones();
 
-    dropArea.replaceChildren()
+    dropArea.replaceChildren();
     zones.forEach(createZone);
     scaleHtml = getScaleHtml();
 
@@ -1318,16 +1222,29 @@ const setZones = () => {
 }
 
 const addSheet = () => {
+    const z = zone; // текущая зона нужна выбранной детали
+
     zone = zoneJson(task.sheet);
     createZone(zone, zones.push(zone) - 1);
     createDrop(zone.drops.pop());
+
+    zone = z;
 }
 
-// Пустые листы в конце не нужны
-const removeEmptySheets = () => {
-    while (zones.at(-1)?.i < 0 && !zones.at(-1).drags.some(q => q.html)) {
-        zones.pop().html.parentElement.remove();
-    }
+// Внизу всегда один пустой лист, остальные пустые листы убираем. Обрезки не трогаем
+const syncSheets = () => {
+    if (!task.sheet.width || !task.sheet.height) return;
+
+    const isEmpty = (q) => q.i < 0 && !q.drags.some(d => d.html);
+    const last = zones.at(-1);
+
+    zones.filter(q => q !== last && isEmpty(q)).forEach(q => {
+        q.html.parentElement.remove();
+        zones.splice(zones.indexOf(q), 1);
+    });
+    zones.forEach((q, i) => q.html.dataset.i = i);
+
+    if (!last || !isEmpty(last)) addSheet();
 }
 
 // 3.6 Отображение страницы
@@ -1359,7 +1276,6 @@ const clearCutting = () => {
 
 const cutOverlayScreen = document.getElementById('cut-overlay');
 cutOverlayScreen.onclick = (e) => {
-    console.log('cutOverlayScreen');
     e.stopPropagation();
     e.preventDefault();
 }
@@ -1384,24 +1300,14 @@ const overlayCut = (cut) => {
 let cuttable;
 
 const canCut = () => {
-    console.log('canCut');
-
     const hasPieces = task.pieces.some(Boolean);
     const hasSheet = task.scraps.some(Boolean) || (task.sheet.width && task.sheet.height);
 
-    cuttable = hasPieces && hasSheet;
-    if (cuttable) {
-        noCuttingTip.classList.add('hidden');
-        toCuttingLabel.classList.remove('hidden')
-        toCuttingButton.classList.remove('hidden')
-    } else {
-        if (!hasPieces) noCuttingTip.innerText = S.noPiecesTip;
-        else if (!hasSheet) noCuttingTip.innerText = S.noSheetTip;
-
-        toCuttingLabel.classList.add('hidden');
-        toCuttingButton.classList.add('hidden')
-        noCuttingTip.classList.remove('hidden');
-    }
+    cuttable = Boolean(hasPieces && hasSheet);
+    noCuttingTip.innerText = hasPieces ? S.noSheetTip : S.noPiecesTip;
+    noCuttingTip.classList.toggle('hidden', cuttable);
+    toCuttingLabel.classList.toggle('hidden', !cuttable);
+    toCuttingButton.classList.toggle('hidden', !cuttable);
 }
 
 toCuttingIcon.onclick = toCuttingLabel.onclick = toCuttingButton.onclick = () => {
@@ -1442,65 +1348,45 @@ const stopDrag = (e) => {
     cancelDrag();
 }
 
-const dragTake = (x, y, t) => {
-    console.log('dragTake');
-
+// Деталь поднимается с места t и следует за указателем
+const liftDrag = (x, y, t) => {
     const {left, top, width} = t.getBoundingClientRect();
-
-    const i = +t.dataset.i;
-    take = takes[i];
-
-    decTakeCount(take);
-
-    const q = document.createElement('DIV');
-
-    q.style.aspectRatio = `${take.width} / ${take.height}`;
-    q.style.width = width + 'px';
-    q.style.left = left + 'px';
-    q.style.top = top + 'px';
-    q.style.position = 'fixed';
-    q.style.cursor = 'grabbing';
-    q.style.pointerEvents = 'none';
-    q.style.touchAction = 'none';
-    q.style.backgroundColor = colors[i];
-
-    cuttingPage.appendChild(q);
-
-    drag = {
-        take: i, html: q, width: take.width, height: take.height, rotated: take.rotated, cutDirection
-    };
-    toSelect(drag);
+    Object.assign(drag.html.style, {
+        position: 'fixed', cursor: 'grabbing', pointerEvents: 'none', touchAction: 'none',
+        left: left + 'px', top: top + 'px', width: width + 'px'
+    });
+    cuttingPage.appendChild(drag.html);
     startMove(x, y, left, top);
 }
 
+// Из списка
+const dragTake = (x, y, t) => {
+    const i = +t.dataset.i;
+    take = takes[i];
+
+    const q = document.createElement('DIV');
+    q.style.aspectRatio = `${take.width} / ${take.height}`;
+    q.style.backgroundColor = colors[i];
+
+    drag = {take: i, html: q, width: take.width, height: take.height, rotated: take.rotated, cutDirection};
+    liftDrag(x, y, t); // до уменьшения счетчика: последняя деталь скрывается из списка
+    decTakeCount(take);
+    toSelect(drag);
+}
+
+// С листа
 const dragDrop = (x, y, t) => {
-    console.log('dragDrop')
     zone = zones[t.parentElement.dataset.i];
     drag = zone.drags[t.dataset.i];
-
     take = takes[drag.take];
     drop = zone.drops[drag.drop];
 
     clearDrop();
-
-    const {left, top, width} = t.getBoundingClientRect();
-
-    const q = drag.html;
-    q.style.position = 'fixed';
-    q.style.width = width + 'px';
-    q.style.left = left + 'px';
-    q.style.top = top + 'px';
-    q.style.cursor = 'grabbing';
-    q.style.pointerEvents = 'none';
-    q.style.touchAction = 'none';
-
-    cuttingPage.appendChild(q);
-    startMove(x, y, left, top);
+    liftDrag(x, y, t);
 }
 
 const toDrag = (e) => {
     if (!move) return;
-    console.log('toDrag')
     e.preventDefault();
 
     move.x = e.clientX;
@@ -1531,90 +1417,31 @@ const sizeHtml = (width, height, w, h) => {
 
 // 3.7 Завершение перетаскивания
 
-
-const addDrop = (drop) => {
-    const q = drop.html = document.createElement('DIV');
-    q.classList.add('drop');
-
-    q.dataset.i = zone.drops.length.toString();
-    zone.drops.push(drop);
-    drop.busy = false;
-
-    q.style.left = p(drop.left / zone.width);
-    q.style.top = p(drop.top / zone.height);
-
-    q.style.width = p(drop.width / zone.width);
-    q.style.height = p(drop.height / zone.height);
-
-    q.onpointerup = dropDrag;
-    q.onpointercancel = dropDrag;
-    zone.html.appendChild(q);
-
-    q.innerHTML = sizeHtml(drop.width, drop.height, drop.width * scaleHtml, drop.height * scaleHtml);
-}
-
-const addRightDrop = () => {
-    const r = {width: drop.width - drag.width - task.kerf, busy: false};
-    if (r.width > 0) {
-        r.height = drag.cutDirection ? drop.height : drag.height;
-
-        r.left = toLeft ? drop.left + drag.width + task.kerf : drop.left;
-        r.top = drag.cutDirection ? drop.top : drag.top;
-
-        addDrop(r);
-    }
-}
-
-const addLeftDrop = () => {
-    const r = {height: drop.height - drag.height - task.kerf, busy: false};
-    if (r.height > 0) {
-        r.width = drag.cutDirection ? drag.width : drop.width;
-
-        r.left = drag.cutDirection ? drag.left : drop.left;
-        r.top = drag.top === drop.top ? drop.top + drag.height + task.kerf : drop.top;
-
-        addDrop(r);
-    }
-}
-
-const addDrag = () => {
-    console.log('addDrag')
-
-    drag.left = toLeft ? drop.left : drop.left + drop.width - drag.width;
-    drag.top = toTop ? drop.top : drop.top + drop.height - drag.height;
-
-    const q = drag.html;
-    q.style.position = 'absolute';
-    q.style.cursor = 'grab';
-    q.style.left = p(drag.left / zone.width);
-    q.style.top = p(drag.top / zone.height);
-    q.style.width = p(drag.width / zone.width);
-    q.style.pointerEvents = 'auto';
-    q.style.touchAction = 'none';
-
-    q.onpointerdown = (e) => onPointerDown(e, dragDrop);
-    q.onpointerup = onDragClick;
-    q.onpointercancel = onDragClick;
-
-    zone.html.appendChild(q);
-
-    q.dataset.i = zone.drags.length;
-    zone.drags.push(drag);
-}
-
+// Деталь встает в левый верхний угол места вставки, остаток делится на правый и нижний.
+// Направление реза решает, какой из них идет во всю длину места
 const cutDrop = () => {
-    console.log('cutDrop');
+    drag.left = drop.left;
+    drag.top = drop.top;
+    placeDrag(drag);
 
-    addDrag();
-    addLeftDrop();
-    addRightDrop();
+    const {left, top, width, height} = drop;
+    const right = width - drag.width - task.kerf;
+    const bottom = height - drag.height - task.kerf;
+
+    if (bottom > 0) createDrop({
+        left, top: top + drag.height + task.kerf, width: drag.cutDirection ? drag.width : width, height: bottom, busy: false
+    });
+    if (right > 0) createDrop({
+        left: left + drag.width + task.kerf, top, width: right, height: drag.cutDirection ? height : drag.height, busy: false
+    });
 
     drop.html.remove();
     drop.busy = true;
+
+    syncSheets();
 }
 
 const canDropDrag = () => {
-    console.log('canDropDrag');
     if (drag.width <= drop.width && drag.height <= drop.height) return true;
     if (drag.rotated && drag.height <= drop.width && drag.width <= drop.height) {
         toRotateDrag();
@@ -1625,8 +1452,6 @@ const canDropDrag = () => {
 
 const dropDrag = (e) => {
     if (!move) return;
-    console.log('dropDrag')
-
     e.preventDefault();
     e.stopPropagation();
 
@@ -1638,17 +1463,12 @@ const dropDrag = (e) => {
     drag.drop = +q.dataset.i;
     drop = zone.drops[drag.drop];
 
-    if (canDropDrag()) {
-        cutDrop();
-    } else {
-        cancelDrag();
-    }
+    canDropDrag() ? cutDrop() : cancelDrag();
 }
 
 // 3.8 Вращения и изменение направления реза
 
 const onDragClick = (e) => {
-    console.log('onDragClick')
     e.preventDefault();
     if (down) {
         const q = e.currentTarget;
@@ -1659,7 +1479,6 @@ const onDragClick = (e) => {
 }
 
 const rotateDrag = () => {
-    console.log('rotateDrag');
     drop = zone.drops[drag.drop];
 
     if (drag.rotated && drag.height <= drop.width && drag.width <= drop.height) {
@@ -1670,24 +1489,20 @@ const rotateDrag = () => {
 }
 
 const toRotateDrag = () => {
-    console.log('toRotateDrag');
     [drag.width, drag.height] = [drag.height, drag.width];
     drag.html.style.width = '1px';
     drag.html.style.aspectRatio = `${drag.width} / ${drag.height}`;
+    if (selected === drag) setSizes(drag);
 }
 
-const rotateTake = () => take.rotated && toRotateTake();
-
 const toRotateTake = () => {
-    console.log('toRotateTake');
     [take.width, take.height] = [take.height, take.width];
     take.html.style.width = d(take.width / task.width);
     take.html.style.aspectRatio = `${take.width} / ${take.height}`;
+    if (selected === take) setSizes(take);
 }
 
 const rotatePiece = (i) => {
-    console.log('rotatePiece');
-
     take = takes[i];
     toSelect(null);
     toRotateTake();
@@ -1695,7 +1510,6 @@ const rotatePiece = (i) => {
 }
 
 const changeCutDirection = () => {
-    console.log('changeCutDirection');
     drop = zone.drops[drag.drop];
 
     if (drag.width < drop.width && drag.height < drop.height) {
@@ -1707,22 +1521,14 @@ const changeCutDirection = () => {
 // 3.9 Кнопки изменений положения деталей и разрезов
 
 rotatePieceButton.onclick = () => {
-    if (selected) {
-        if (selected === take) {
-            rotateTake();
-        } else if (selected === drag) {
-            rotateDrag();
-        }
-    }
+    if (!selected?.rotated) return;
+    if (selected === take) toRotateTake();
+    else if (selected === drag) rotateDrag();
 }
 
 const setCutDirectionButton = () => {
-    const q = cutDirectionButton.firstElementChild;
-    if (selected && selected === drag ? drag.cutDirection : cutDirection) {
-        q.classList.remove('rotated');
-    } else {
-        q.classList.add('rotated');
-    }
+    const along = selected && selected === drag ? drag.cutDirection : cutDirection;
+    cutDirectionButton.firstElementChild.classList.toggle('rotated', !along);
 }
 
 cutDirectionButton.onclick = () => {
@@ -1733,32 +1539,22 @@ cutDirectionButton.onclick = () => {
         cutDirection = !cutDirection;
     }
     setCutDirectionButton();
-
 }
 
 // 3.10 Счетчики деталей
 
-const incTakeCount = (take) => {
-    console.log('incTakeCount')
-    if (take.count === 0) {
-        take.html.parentElement.classList.remove('hidden');
-        slowCutButton.remove();
-    }
-    take.count++;
-    take.html.parentElement.firstElementChild.firstChild.innerText = take.count;
+// Деталь, которой не осталось, скрывается из списка
+const setTakeCount = (take, count) => {
+    const q = take.html.parentElement;
+    take.count = count;
+    q.classList.toggle('hidden', !count);
+    q.firstElementChild.firstChild.innerText = count;
 }
 
-const decTakeCount = (take) => {
-    console.log('decTakeCount')
-    take.count--;
-    if (take.count === 0) {
-        take.html.parentElement.classList.add('hidden');
-    }
-    take.html.parentElement.firstElementChild.firstChild.innerText = take.count;
-}
+const incTakeCount = (take) => setTakeCount(take, take.count + 1);
+const decTakeCount = (take) => setTakeCount(take, take.count - 1);
 
 const clearDrop = () => {
-    console.log('clearDrop');
     toSelect(null);
 
     zone.html.appendChild(drop.html);
@@ -1784,26 +1580,26 @@ const clearDrop = () => {
 }
 
 const cancelDrag = () => {
-    console.log('cancelDrag');
-
     incTakeCount(take);
     toSelect(take);
 
     drag.html.remove();
     drag = null;
+
+    syncSheets();
 }
 
 // 3.11 Нажатия и клики
 
 const onPointerDown = (e, f) => {
-    console.log('onPointerDown')
     e.preventDefault();
     down = {x: e.clientX, y: e.clientY, f, t: e.currentTarget};
 }
 
-const toSelect = (q) => {
-    console.log('toSelect')
+// Размеры внутри выбранной детали
+const setSizes = (q) => q.html.innerHTML = sizeHtml(q.width, q.height, q.width * scaleHtml, q.height * scaleHtml);
 
+const toSelect = (q) => {
     if (selected) {
         selected.html.classList.remove('selected');
         selected.html.innerHTML = '';
@@ -1811,7 +1607,7 @@ const toSelect = (q) => {
     selected = selected === q ? null : q;
     if (selected) {
         selected.html.classList.add('selected');
-        selected.html.innerHTML = sizeHtml(selected.width, selected.height, selected.width * scaleHtml, selected.height * scaleHtml);
+        setSizes(selected);
     }
     selected && rotatePieceButton.classList.toggle('hidden', !selected.rotated);
     setCutDirectionButton();
@@ -1823,7 +1619,6 @@ const isDrag = (e) => (Math.abs(down.x - e.clientX) > minDrag || Math.abs(down.y
 
 const tryStartDrag = (e) => {
     if (!down) return;
-    console.log('tryStartDrag');
     e.preventDefault();
     if (isDrag(e)) {
         const {x, y, t, f} = down;
@@ -1950,7 +1745,6 @@ const statisticsPdf = () => `<table>
     <td>${valuePdf((scrapsArea / 1000000).toFixed(2), S.m2)}</td>
     <td>${valuePdf((cutsLength / 1000).toFixed(2), S.m)}</td></tbody></table>`
 
-
 // 4.1. Загрузка
 
 const cuttingsPdf = (task) => getCuttings().map(toScale).map((
@@ -2019,9 +1813,6 @@ const getSigns = (logo) => `<div class="task">
     </div>
 </div>`
 
-
-const taskPdf = (task) => `<div class="block"><div class="page">${task}${statisticsPdf()}${scrapsPdf()}${edgingsPdf()}${rollsPdf()}</div></div>`;
-
 downloadCuttingButton.onclick = () => {
     calc();
     scalePdf = getScalePdf();
@@ -2070,7 +1861,7 @@ const piecePdf = ({width, height, count, rotated, text, extra, edging}, i) => `<
     <td>${flagPdf(extra)}</td>
 </tr>`;
 
-const edgingPdf = ({line, thick, text, length}, i) => `<tr>
+const edgingPdf = ({line, thick, text}) => `<tr>
     <td>${linePdf(line)}</td>
     <td>${thick}</td>
     <td class="data">${valuePdf((edgingLengths[line] / 1000).toFixed(1), S.m)}</td>
@@ -2100,7 +1891,6 @@ const getSizeStyle = (width, height) => `width: ${width}mm;height: ${height}mm;`
 
 const backPdf = (style, zIndex) => `<div class="back" style="${style};z-index: ${zIndex}"></div>`
 
-const zonePdf = (style, tape, drags, drops) => `<div class="base">${tape}${drags}${drops}</div>`
 const dragPdf = (style, size, index) => `<div class="rect" style="${style}">${size}${index}</div>`
 const dropPdf = (style, size) => `<div class="rect gray" style="${style}">${size}</div>`
 
@@ -2126,12 +1916,9 @@ const sizePdf = (width, height, w, h) => {
 }
 
 const tapePdf = (w, h) => {
-    const lines = []
-    w = Math.floor(w)
-    h = Math.floor(h)
-    // for (let y = -w; y <= h; y += 5) {
-    //     lines.push(`<line x1=0 y1=${y} x2=${w} y2=${y + w}></line>`)
-    // }
+    const lines = [];
+    w = Math.floor(w);
+    h = Math.floor(h);
     for (let y = 0; y <= h; y += 5) {
         lines.push(`<line x1=0 y1=${y} x2=${h - y} y2=${h}></line>`)
     }
@@ -2151,8 +1938,6 @@ const dropsPdf = (places) => places.map(({l, t, w, h, width, height}) => {
     const s = getRectStyle(l, t, w, h);
     return dropPdf(s, sizePdf(width, height, w, h)) + backPdf(s, 1);
 }).join('\n');
-
-const rectPdf = (style) => `<div class="rect" style="${style}"></div>`;
 
 const takePdf = (i, count) => {
     const {width, height, edging} = pieces[i];
@@ -2462,21 +2247,22 @@ const slowCut = (drops, takes) => {
         })
         .then(rects => {
             rects && addRects(rects, drops);
+            syncSheets();
         })
         .catch(error => {
             console.error(error);
         });
 }
 
-// Если после раскроя остались детали, которые помещаются на лист, добавляем лист
+// Пока остаются детали, которые помещаются на лист, раскраиваем их на новый пустой лист внизу
 const autoCut = (drops, rects) => {
     fastCut(drops, rects);
+    syncSheets();
 
     while (takes.some(({width, height, rotated, count}) => count && fitSheet(width, height, rotated))) {
-        addSheet();
         fastCut(dropsRect(), takesRect());
+        syncSheets();
     }
-    removeEmptySheets();
 }
 
 fastCutButton.onclick = (e) => {
@@ -2490,7 +2276,10 @@ slowCutButton.onclick = (e) => {
     overlayCut(slowCut);
 }
 
-clearCuttingButton.onclick = clearCutting;
+clearCuttingButton.onclick = () => {
+    clearCutting();
+    syncSheets();
+}
 
 // 5.3 Отобразить раскрой
 
@@ -2502,12 +2291,11 @@ const setTake = (drag) => {
         if (!count) continue;
 
         if (width === drag.width && height === drag.height) {
-            drag.take = i
+            drag.take = i;
             take = takes[i];
             if (!rotated) break;
         } else if (!take && rotated && width === drag.height && height === drag.width) {
             drag.take = i;
-            drag.rotated = true;
             take = takes[i];
         }
     }
@@ -2554,7 +2342,6 @@ const findDrag = ([left, top, width, height], rects) => {
 }
 
 const addCut = (drop, rects, create = true) => {
-    console.log('addCut')
     if (!rects.length) {
         createDrop(asDrop(drop, false));
         return;
@@ -2585,25 +2372,15 @@ const addCut = (drop, rects, create = true) => {
         drop: [left, T, width, H], rects: rects.filter(q => q[1] >= T)
     };
 
-    if (W && H) {
-        [l, r, t, b].forEach(q => q.score = getScore(q.drop, q.rects));
+    if (!W && !H) return;
 
-        const cutDirection = Math.max(l.score, r.score) >= Math.max(t.score, b.score);
+    // если возможны оба реза, выбираем тот, после которого остается больший цельный остаток
+    const score = (q) => getScore(q.drop, q.rects);
+    const vertical = W && (!H || Math.max(score(l), score(r)) >= Math.max(score(t), score(b)));
 
-        if (cutDirection) {
-            addCut(l.drop, l.rects, false);
-            addCut(r.drop, r.rects);
-        } else {
-            addCut(t.drop, t.rects, false);
-            addCut(b.drop, b.rects);
-        }
-    } else if (W) {
-        addCut(l.drop, l.rects, false);
-        addCut(r.drop, r.rects);
-    } else if (H) {
-        addCut(t.drop, t.rects, false);
-        addCut(b.drop, b.rects);
-    }
+    const [first, second] = vertical ? [l, r] : [t, b];
+    addCut(first.drop, first.rects, false);
+    addCut(second.drop, second.rects);
 }
 
 const getScore = ([L, T, W, H], rects) => {
@@ -2647,45 +2424,6 @@ const addRects = (rects, drops) => {
     }
 }
 
-// 6. Автосохранение
-
-let saveTimeout = null;
-let abortController = null;
-
-async function editTask(update) {
-    if (abortController) abortController.abort();
-    console.log('editTask:', update);
-
-    abortController = new AbortController();
-    const signal = abortController.signal;
-
-    try {
-        localStorage.setItem('tasks', JSON.stringify(tasks));
-
-    } catch (error) {
-        if (error.name === 'AbortError') {
-            console.log('editTask cancelled');
-            return false;
-        }
-        console.error('editTask:', error);
-        return false;
-
-    } finally {
-        if (abortController && abortController.signal === signal) {
-            abortController = null;
-        }
-    }
-}
-
-
-const blurAutoSave = async (update) => {
-    if (saveTimeout) {
-        clearTimeout(saveTimeout);
-        saveTimeout = null;
-    }
-    await updateTask(update);
-}
-
 // 5. Рулоны
 
 const getRollLength = (inner, outer, thick) => Math.floor(Math.PI * (outer * outer - inner * inner) / 4 / thick);
@@ -2721,7 +2459,6 @@ document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && tipModal.classList.contains('open')) closeTip();
 });
 
-
 // 7. Печать на iphone
 
 const setPrint = () => {
@@ -2744,8 +2481,6 @@ const getCounter = () => new Proxy({}, {
 });
 
 const saveCut = () => {
-    console.log('saveCut');
-
     task.cut = getCuttings().map(({drags, drops}) => {
         drags = drags.filter(({html}) => html);
 
@@ -2771,25 +2506,25 @@ const saveCut = () => {
 // Сохраняем раскрой, когда приложение сворачивают, закрывают или перезагружают
 document.addEventListener('visibilitychange', () => document.hidden && page === cuttingPage && saveCut());
 
-const getCutting = (key, counts) => {
-    for (q of task.cut) {
-        if (q.key == key && q.counts.every(([k, c]) => c <= counts[k])) {
-            q.counts.forEach(([k, c]) => counts[k] -= c);
-            delete q.key;
-            return q;
-        }
-    }
+// Берет из cut раскрой зоны с ключом key, если для него хватает деталей
+const getCutting = (cut, key, counts) => {
+    const i = cut.findIndex(q => q.key === key && q.counts.every(([k, c]) => c <= counts[k]));
+    if (i < 0) return;
+
+    const [q] = cut.splice(i, 1);
+    q.counts.forEach(([k, c]) => counts[k] -= c);
+    return q;
 }
 
 const loadCut = () => {
     if (!task.cut) return false;
-    console.log('loadCut');
     let ok = false;
 
+    const cut = [...task.cut];
     const counts = getCounter();
     pieces.forEach(q => counts[getKey(q)] += q.count);
 
-    // автораскрой мог добавить листы сверх оценки
+    // в сохраненном раскрое листов может быть больше, чем в оценке
     const sheetKey = getKey(zoneJson(task.sheet).drops[0]);
     let n = task.cut.filter(q => q.key === sheetKey).length - zones.filter(q => q.i < 0).length;
     while (n-- > 0) addSheet();
@@ -2798,7 +2533,7 @@ const loadCut = () => {
         const drop = zone.drops[0];
         const key = getKey(drop);
 
-        const cutting = getCutting(key, counts);
+        const cutting = getCutting(cut, key, counts);
         if (cutting) {
             if (cutting.drags.length > 1) ok = true;
 
@@ -2816,7 +2551,7 @@ const loadCut = () => {
             );
         }
     }
-    if (ok) removeEmptySheets();
+    if (ok) syncSheets();
     return ok;
 }
 

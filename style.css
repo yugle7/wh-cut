@@ -582,6 +582,24 @@ ol {
     will-change: transform;
 }
 
+.area h4 {
+    display: flex;
+    align-items: center;
+}
+
+/* «Очистить» видна только у листа с выбранной деталью */
+#cutting .area h4 > button {
+    display: none;
+    margin-left: auto;
+    font: inherit;
+    font-size: 14px;
+    color: gray;
+}
+
+#cutting .area:has(.selected) h4 > button {
+    display: flex;
+}
+
 .selected {
     --lightness: 50%;
     z-index: 10;
