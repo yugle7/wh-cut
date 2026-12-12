@@ -113,7 +113,7 @@ const translations = {
         cutTipAuto: "раскладывает оставшиеся детали, не трогая уже размещенные",
         cutTipClear: "убирает все детали с листов и возвращает их в список неразмещенных",
 
-        cutTipNote: "Раскладка большого заказа может занять время",
+        cutTipNote: "раскрой большого заказа может занять время",
 
         rollTipEdging: "Кромка",
         rollTipEdgingText: "по ее толщине и диаметрам считается длина ленты в бухте",
@@ -207,22 +207,22 @@ const translations = {
         share: "Share",
         slowCutError: "Could not optimize the layout. Check your connection and try again",
 
-        cutTipDirection: "first cut for new parts — vertical or horizontal: the long strip stays on the right or below. If a part on a sheet is selected, changes only that part",
+        cutTipDirection: "first cut for new parts — vertical or horizontal: the long strip stays on the right or below (if a part on a sheet is selected, changes only that part)",
         cutTipRotate: "rotates the selected part by 90° if rotation is allowed",
-        cutTipAuto: "places the remaining parts without moving placed ones",
-        cutTipClear: "returns all parts to the list",
-        cutTipNote: "Placing a large order may take a while",
+        cutTipAuto: "places the remaining parts without moving already placed ones",
+        cutTipClear: "removes all parts from the sheets and returns them to the unplaced list",
+        cutTipNote: "placing a large order may take a while",
 
         rollTipInner: "Inner diameter",
-        rollTipInnerText: "diameter of the core the edge band is wound on",
+        rollTipInnerText: "diameter of the core (cardboard tube) the edge band is wound on",
         rollTipOuter: "Outer diameter",
         rollTipOuterText: "diameter of the whole roll",
         rollTipEdging: "Edging",
         rollTipEdgingText: "its thickness and the diameters give the edge band length in the roll",
-        rollTipNote: "The estimate is approximate, so take some extra edge band",
+        rollTipNote: "the estimate is approximate — take some extra edge band",
 
         sheetTipRotation: "Rotation",
-        sheetTipRotationText: "whether parts may be rotated 90°. Disallow it if the grain direction matters. Used as the default for new parts",
+        sheetTipRotationText: "whether parts may be rotated 90° (whether the grain direction matters), used as the default for new parts",
 
         sheetTipEdge: "Trim",
         sheetTipEdgeText: "how much to trim off each sheet edge before cutting"
