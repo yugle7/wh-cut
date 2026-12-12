@@ -177,6 +177,12 @@ const toDate = (isoDate) => {
     return `${day}.${month}.${year}`;
 }
 
+// Размеры храним целыми и неотрицательными
+const toInt = (input) => Math.abs(Math.round(+input.value));
+
+// Отступ должен быть меньше половины листа, иначе он сбрасывается
+const toEdge = (edge, width, height) => 2 * edge < Math.min(width, height) ? edge : 0;
+
 const isOn = (inner, outer) => inner.left >= outer.left && inner.top >= outer.top && inner.left + inner.width <= outer.left + outer.width && inner.top + inner.height <= outer.top + outer.height;
 
 const p = (value) => `${(100 * value).toFixed(3)}%`;
@@ -266,7 +272,7 @@ const changePage = (p) => {
 toMainButton.onclick = () => {
     toSave();
     changePage(mainPage);
-    document.title = 'Раскрой'
+    document.title = S.appName;
 }
 
 createTaskButton.onclick = async () => {
@@ -313,6 +319,8 @@ const loadTasks = async () => {
         q.scraps = q.scraps.filter(Boolean);
         q.edgings = q.edgings.filter(Boolean);
         q.pieces = q.pieces.filter(Boolean);
+
+        q.kerf = Math.round(q.kerf);
     });
 };
 
@@ -429,6 +437,7 @@ const setTask = () => {
     task.rolls = task.rolls.filter(Boolean);
     task.pieces = task.pieces.filter(Boolean);
 
+    edgingThicks.fill(null);
     task.edgings.forEach(({line, thick}) => (edgingThicks[line] = thick));
 
     scrapsList.innerHTML = task.scraps.map((q, i) => `<li><button type="button" onclick="toEdit(event, ${i}, toScrapForm)">${toScrapHtml(q)}</button></li>`).join('\n')
@@ -475,7 +484,10 @@ const updateTask = () => {
     task.start = taskStartInput.value;
     task.finish = taskFinishInput.value;
     task.material = taskMaterialInput.value;
-    task.kerf = +taskKerfInput.value;
+
+    const kerf = toInt(taskKerfInput);
+    if (kerf !== task.kerf) delete task.cut;
+    task.kerf = kerf;
 
     updateTaskButton.innerHTML = dateHtml() + materialHtml();
 }
@@ -524,11 +536,14 @@ sheetRotatedInput.onclick = (e) => {
 
 const updateSheet = () => {
     console.log('updateSheet')
+    const width = toInt(sheetWidthInput);
+    const height = toInt(sheetHeightInput);
+
     task.sheet = {
-        width: +sheetWidthInput.value,
-        height: +sheetHeightInput.value,
-        edge: +sheetEdgeInput.value,
-        depth: +sheetDepthInput.value,
+        width,
+        height,
+        edge: toEdge(toInt(sheetEdgeInput), width, height),
+        depth: Math.abs(+sheetDepthInput.value),
         rotated: sheetRotated
     }
     updateSheetButton.innerHTML = toSheetHtml(task.sheet);
@@ -557,10 +572,10 @@ const copyScrapToForm = ({width, height, edge, count}) => {
 }
 
 const updateScrapItem = () => {
-    const width = +scrapWidthInput.value;
-    const height = +scrapHeightInput.value;
-    const count = scrapCountInput.value ? +scrapCountInput.value : 1;
-    const edge = +scrapEdgeInput.value;
+    const width = toInt(scrapWidthInput);
+    const height = toInt(scrapHeightInput);
+    const count = toInt(scrapCountInput) || 1;
+    const edge = toEdge(toInt(scrapEdgeInput), width, height);
 
     items[index] = !width || !height ? null : {width, height, edge, count};
 }
@@ -571,7 +586,7 @@ const toScrapForm = () => {
     createButton = createScrapButton;
     addButton = addScrapButton;
     copyToForm = copyScrapToForm;
-    focusInput = pieceWidthInput;
+    focusInput = scrapWidthInput;
     updateItem = updateScrapItem;
     clearForm = clearScrapForm;
     toHtml = toScrapHtml;
@@ -611,7 +626,7 @@ const updateEdgingItem = () => {
     if (edgingLine == null) return;
 
     if (edgingThickInput.value) {
-        edgingThicks[edgingLine] = +edgingThickInput.value;
+        edgingThicks[edgingLine] = Math.abs(+edgingThickInput.value);
 
         items[index] = {
             thick: edgingThicks[edgingLine], line: edgingLine, text: edgingTextInput.value
@@ -666,8 +681,8 @@ const copyRollToForm = ({line, inner, outer}) => {
 }
 
 const updateRollItem = () => {
-    let inner = +rollInnerInput.value;
-    let outer = +rollOuterInput.value;
+    let inner = Math.abs(+rollInnerInput.value);
+    let outer = Math.abs(+rollOuterInput.value);
     if (inner > outer) [outer, inner] = [inner, outer];
 
     const thick = edgingThicks[edgingLine];
@@ -713,11 +728,20 @@ const toPieceForm = () => {
     items = task.pieces;
 }
 
+// Деталь помещается на лист с учетом отступа и разрешенного поворота
+const fitSheet = (width, height, rotated) => {
+    const w = task.sheet.width - 2 * task.sheet.edge;
+    const h = task.sheet.height - 2 * task.sheet.edge;
+    return (width <= w && height <= h) || (rotated && height <= w && width <= h);
+}
+
 const updatePieceItem = () => {
     console.log('updatePieceItem');
-    const width = +pieceWidthInput.value;
-    const height = +pieceHeightInput.value;
-    const count = +pieceCountInput.value || 1;
+    const width = toInt(pieceWidthInput);
+    const height = toInt(pieceHeightInput);
+    const count = toInt(pieceCountInput) || 1;
+
+    if (!fitSheet(width, height, pieceRotated)) return;
 
     items[index] = !width || !height ? null : {
         width, height, count, rotated: pieceRotated, edging: pieceEdging, text: pieceTextInput.value, extra: pieceExtra
@@ -1211,12 +1235,13 @@ const dropJson = (width, height, edge) => ({
     left: edge, top: edge, width: width - 2 * edge, height: height - 2 * edge, busy: false
 });
 
-const zoneJson = ({width, height, edge}, i = -1) => ({
-    width, height, i, drops: [dropJson(width, height, edge || 0)], drags: []
+// i — номер обрезка, у листа -1
+const zoneJson = ({width, height, edge, i = -1}) => ({
+    width, height, edge: edge || 0, i, drops: [dropJson(width, height, edge || 0)], drags: []
 });
 
 const getDrops = () => {
-    const dst = scraps.map(({width, height, edge, count}) => Array(count).fill({
+    const dst = scraps.map(({width, height, edge}) => ({
         width: width - 2 * edge + task.kerf, height: height - 2 * edge + task.kerf
     }));
     return dst.sort((a, b) => b.width + b.height - a.width - a.height);
@@ -1231,7 +1256,9 @@ const sheetJson = () => {
 }
 
 const getTakes = () => {
-    const dst = pieces.map(({width, height, rotated, count}) => ({width, height, rotated, count}))
+    const dst = pieces.map(({width, height, rotated, count}) => ({
+        width: width + task.kerf, height: height + task.kerf, rotated, count
+    }));
     return dst.sort((a, b) => b.width + b.height - a.width - a.height || a.rotated - b.rotated)
 }
 
@@ -1255,23 +1282,21 @@ const getZones = () => {
                 drop = {...sheet};
                 drops.push(drop);
             }
-            if (width <= drop.width && height <= drop.height) {
-                drop.width -= width;
-                drop.height -= height;
-            } else {
-                drop.width -= height;
-                drop.height -= width;
-            }
+            const [w, h] = width <= drop.width && height <= drop.height ? [width, height] : [height, width];
+
+            drop.width -= w;
+            drop.height -= h;
+
             if (drop.width >= drop.height) {
                 if (drop.height > task.kerf) {
-                    drops.push({width, height: drop.height})
+                    drops.push({width: w, height: drop.height})
                 }
-                drop.height += height;
+                drop.height += h;
             } else {
                 if (drop.width > task.kerf) {
-                    drops.push({width: drop.width, height})
+                    drops.push({width: drop.width, height: h})
                 }
-                drop.width += width;
+                drop.width += w;
             }
         }
     });
@@ -1292,6 +1317,19 @@ const setZones = () => {
     for (zone of zones) createDrop(zone.drops.pop());
 }
 
+const addSheet = () => {
+    zone = zoneJson(task.sheet);
+    createZone(zone, zones.push(zone) - 1);
+    createDrop(zone.drops.pop());
+}
+
+// Пустые листы в конце не нужны
+const removeEmptySheets = () => {
+    while (zones.at(-1)?.i < 0 && !zones.at(-1).drags.some(q => q.html)) {
+        zones.pop().html.parentElement.remove();
+    }
+}
+
 // 3.6 Отображение страницы
 
 const setTaskSize = () => {
@@ -1303,7 +1341,7 @@ const setTaskSize = () => {
     });
 }
 
-const toScraps = () => task.scraps.filter(Boolean).flatMap(q => Array(q.count).fill(q));
+const toScraps = () => task.scraps.flatMap((q, i) => q ? Array(q.count).fill({...q, i}) : []);
 
 const clearCutting = () => {
     toSelect(null);
@@ -1372,7 +1410,7 @@ toCuttingIcon.onclick = toCuttingLabel.onclick = toCuttingButton.onclick = () =>
     if (cuttable) {
         clearCutting();
         changePage(cuttingPage);
-        loadCut() || overlayCut(fastCut);
+        loadCut() || overlayCut(autoCut);
     } else {
         toCuttingIcon.firstElementChild.classList.remove('yellow');
         setTimeout(() => toCuttingIcon.firstElementChild.classList.add('yellow'), 3000);
@@ -1853,10 +1891,10 @@ const calc = () => {
     piecesArea = 0;
     piecesCount = 0;
 
-    takes.forEach(({width, height, count}, i) => {
+    takes.forEach(({count}, i) => {
         count = pieces[i].count - count;
         if (!count) return;
-        const {up, down, left, right} = pieces[i].edging;
+        const {width, height, edging: {up, down, left, right}} = pieces[i];
 
         if (up != null) edgingLengths[up] += count * width;
         if (down != null) edgingLengths[down] += count * width;
@@ -1869,11 +1907,40 @@ const calc = () => {
 
     cutsLength = 0;
     scrapsArea = 0;
-    getCuttings().forEach(({width, height, drags, drops}) => {
+    // остатки тоньше пропила бывают нулевого или отрицательного размера — их не учитываем
+    const shown = ({html, width, height}) => html && html.isConnected && width > 0 && height > 0;
+
+    getCuttings().forEach(({width, height, edge, drags, drops}) => {
         scrapsArea += width * height;
-        drags.forEach(({html, width, height}) => html && html.isConnected && (cutsLength += width + height));
-        drops.forEach(({html, width, height}) => html && html.isConnected && (cutsLength += width + height));
+
+        const rects = [
+            ...drags.filter(shown).map(({left, top, width, height}) => [left, top, width, height, true]),
+            ...drops.filter(shown).map(({left, top, width, height}) => [left, top, width, height, false])
+        ];
+        // резы между деталями и остатками + обрезка краев по периметру
+        cutsLength += sawLength([edge, edge, width - 2 * edge, height - 2 * edge], rects) + (edge && 2 * (width + height));
     });
+}
+
+// Путь пилы: режем область сквозными резами, пока не отделим все детали.
+// rects — детали (q[4] = true) и остатки внутри области
+const sawLength = ([L, T, W, H], rects) => {
+    if (!rects.some(q => q[4])) return 0;
+
+    const X = findVerticalCut(rects);
+    if (X < L + W) {
+        const l = rects.filter(q => q[0] < X);
+        const r = rects.filter(q => q[0] >= X);
+        return H + sawLength([L, T, X - L, H], l) + sawLength([X + task.kerf, T, L + W - X - task.kerf, H], r);
+    }
+
+    const Y = findHorizontalCut(rects);
+    if (Y < T + H) {
+        const t = rects.filter(q => q[1] < Y);
+        const b = rects.filter(q => q[1] >= Y);
+        return W + sawLength([L, T, W, Y - T], t) + sawLength([L, Y + task.kerf, W, T + H - Y - task.kerf], b);
+    }
+    return 0;
 }
 
 const statisticsPdf = () => `<table>
@@ -1947,8 +2014,8 @@ const getSigns = (logo) => `<div class="task">
         ${logo}
     </div>
     <div class="signs">
-        <div class="sign"><span class="gray">Материал:</span>${task.material || ''}<span id="material"></span></div>
-        <div class="sign"><span class="gray">Толщина:</span><span>${task.sheet.depth || ''} ${S.mm}</span></div>
+        <div class="sign"><span class="gray">${S.material}:</span>${task.material || ''}<span id="material"></span></div>
+        <div class="sign"><span class="gray">${S.thickness}:</span><span>${task.sheet.depth || ''} ${S.mm}</span></div>
     </div>
 </div>`
 
@@ -2401,9 +2468,20 @@ const slowCut = (drops, takes) => {
         });
 }
 
+// Если после раскроя остались детали, которые помещаются на лист, добавляем лист
+const autoCut = (drops, rects) => {
+    fastCut(drops, rects);
+
+    while (takes.some(({width, height, rotated, count}) => count && fitSheet(width, height, rotated))) {
+        addSheet();
+        fastCut(dropsRect(), takesRect());
+    }
+    removeEmptySheets();
+}
+
 fastCutButton.onclick = (e) => {
     e.preventDefault();
-    overlayCut(fastCut);
+    overlayCut(autoCut);
 }
 
 slowCutButton.onclick = (e) => {
@@ -2640,7 +2718,7 @@ tipOverlayScreen.onclick = (e) => {
     if (e.target === tipOverlayScreen) closeTip();
 };
 document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') closeTip();
+    if (event.key === 'Escape' && tipModal.classList.contains('open')) closeTip();
 });
 
 
@@ -2690,6 +2768,9 @@ const saveCut = () => {
     localStorage.setItem('tasks', JSON.stringify(tasks));
 }
 
+// Сохраняем раскрой, когда приложение сворачивают, закрывают или перезагружают
+document.addEventListener('visibilitychange', () => document.hidden && page === cuttingPage && saveCut());
+
 const getCutting = (key, counts) => {
     for (q of task.cut) {
         if (q.key == key && q.counts.every(([k, c]) => c <= counts[k])) {
@@ -2707,6 +2788,11 @@ const loadCut = () => {
 
     const counts = getCounter();
     pieces.forEach(q => counts[getKey(q)] += q.count);
+
+    // автораскрой мог добавить листы сверх оценки
+    const sheetKey = getKey(zoneJson(task.sheet).drops[0]);
+    let n = task.cut.filter(q => q.key === sheetKey).length - zones.filter(q => q.i < 0).length;
+    while (n-- > 0) addSheet();
 
     for (zone of zones) {
         const drop = zone.drops[0];
@@ -2730,6 +2816,7 @@ const loadCut = () => {
             );
         }
     }
+    if (ok) removeEmptySheets();
     return ok;
 }
 
