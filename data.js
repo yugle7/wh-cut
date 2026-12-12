@@ -105,32 +105,32 @@ const translations = {
         share: "Поделиться",
         slowCutError: "Не удалось раскроить точнее. Проверьте интернет и попробуйте еще раз",
 
-        noPiecesTip: "Нет деталей",
-        noSheetTip: "Не задан лист",
+        noPiecesTip: "Добавьте детали",
+        noSheetTip: "Укажите размер листа",
 
-        cutTipDirection: "задает направление волокон для новых деталей. Если выбрана деталь, меняет направление реза только у нее",
-        cutTipRotate: "поворачивает выбранную деталь на 90°, если для нее разрешен поворот",
-        cutTipAuto: "автоматически размещает все еще не размещенные детали на листах",
+        cutTipDirection: "первый рез у новых деталей — вертикальный или горизонтальный: длинная полоса останется справа или снизу (если выбрана деталь на листе — меняет только у нее)",
+        cutTipRotate: "поворачивает выбранную деталь на 90°, если ей разрешен поворот",
+        cutTipAuto: "раскладывает оставшиеся детали, не трогая уже размещенные",
         cutTipClear: "убирает все детали с листов и возвращает их в список неразмещенных",
 
-        cutTipNote: "автоматическое размещение может занять некоторое время",
+        cutTipNote: "Раскладка большого заказа может занять время",
 
-        rollTipEdging: "Тип кромки",
-        rollTipEdgingText: "влияет на плотность намотки кромочной ленты",
+        rollTipEdging: "Кромка",
+        rollTipEdgingText: "по ее толщине и диаметрам считается длина ленты в бухте",
 
         rollTipInner: "Внутренний диаметр",
-        rollTipInnerText: "диаметр отверстия втулки (картонного сердечника)",
+        rollTipInnerText: "диаметр втулки (картонного сердечника), на которую намотана лента",
 
         rollTipOuter: "Внешний диаметр",
-        rollTipOuterText: "полный диаметр бухты с намотанной лентой",
+        rollTipOuterText: "диаметр всей бухты с лентой",
 
-        rollTipNote: "расчет — приблизительный, рекомендуется брать ленту с запасом",
+        rollTipNote: "расчет приблизительный — берите ленту с запасом",
 
         sheetTipRotation: "Поворот",
-        sheetTipRotationText: "нужно ли учитывать направление волокон материала. Для новых деталей это значение устанавливается по умолчанию при создании",
+        sheetTipRotationText: "можно ли поворачивать детали на 90° (важно ли направление волокон), подставляется в новые детали",
 
         sheetTipEdge: "Отступ",
-        sheetTipEdgeText: "ширина полосы, обрезаемой по краям листа перед распиловкой"
+        sheetTipEdgeText: "сколько срезать с каждого края листа перед раскроем"
     },
 
     en: {
@@ -192,8 +192,8 @@ const translations = {
         deleteTask: "Delete task",
         cancel: "Cancel",
 
-        noPiecesTip: "Details are missing",
-        noSheetTip: "Sheet is not specified",
+        noPiecesTip: "Add parts",
+        noSheetTip: "Set the sheet size",
 
         add: "Add",
         save: "Save",
@@ -207,24 +207,24 @@ const translations = {
         share: "Share",
         slowCutError: "Could not optimize the layout. Check your connection and try again",
 
-        cutTipDirection: "sets the grain direction for new parts. If a part is selected, changes the cutting direction only for that part",
+        cutTipDirection: "first cut for new parts — vertical or horizontal: the long strip stays on the right or below. If a part on a sheet is selected, changes only that part",
         cutTipRotate: "rotates the selected part by 90° if rotation is allowed",
-        cutTipAuto: "automatically places all unplaced parts on the sheets",
-        cutTipClear: "removes all parts from the sheets and returns them to the unplaced list",
-        cutTipNote: "automatic placement may take some time",
+        cutTipAuto: "places the remaining parts without moving placed ones",
+        cutTipClear: "returns all parts to the list",
+        cutTipNote: "Placing a large order may take a while",
 
-        rollTipInner: "Inner",
-        rollTipInnerText: "diameter of the core opening (cardboard core)",
-        rollTipOuter: "Outer",
-        rollTipOuterText: "overall diameter of the roll with the edge band wound around it",
-        rollTipEdging: "Edging type",
-        rollTipEdgingText: "affects how tightly the edge band is wound",
-        rollTipNote: "the calculation is approximate, so taking some extra edge band is recommended",
+        rollTipInner: "Inner diameter",
+        rollTipInnerText: "diameter of the core the edge band is wound on",
+        rollTipOuter: "Outer diameter",
+        rollTipOuterText: "diameter of the whole roll",
+        rollTipEdging: "Edging",
+        rollTipEdgingText: "its thickness and the diameters give the edge band length in the roll",
+        rollTipNote: "The estimate is approximate, so take some extra edge band",
 
         sheetTipRotation: "Rotation",
-        sheetTipRotationText: "whether the material grain direction should be taken into account. This value is set by default when creating new parts",
+        sheetTipRotationText: "whether parts may be rotated 90°. Disallow it if the grain direction matters. Used as the default for new parts",
 
         sheetTipEdge: "Trim",
-        sheetTipEdgeText: "width of the strip trimmed from the sheet edges before cutting"
+        sheetTipEdgeText: "how much to trim off each sheet edge before cutting"
     }
 };
