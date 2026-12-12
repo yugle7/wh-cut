@@ -600,12 +600,17 @@ ol {
     display: flex;
 }
 
-/* «Раскроить точнее» под последним листом */
+/* «Поделиться» над первым листом и «Раскроить точнее» под последним */
+#share-cutting,
 #slow-cut {
     margin: 0 20px 20px;
     font: inherit;
     font-size: 14px;
     color: gray;
+}
+
+#share-cutting {
+    margin: 20px 20px 0;
 }
 
 .selected {

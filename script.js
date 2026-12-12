@@ -151,6 +151,7 @@ const slowCutButton = document.getElementById("slow-cut");
 const clearCuttingButton = document.getElementById("clear-cutting");
 
 const downloadCuttingButton = document.getElementById("download-cutting");
+const shareCuttingButton = document.getElementById("share-cutting");
 
 const dropArea = document.getElementById("drop");
 const gutter = document.getElementById('gutter');
@@ -1019,7 +1020,7 @@ let takes = [];
 
 const observer = new ResizeObserver(() => {
     if (page === cuttingPage) {
-        const width = dropArea.firstElementChild.getBoundingClientRect().width - 20;
+        const width = dropArea.querySelector('.area').getBoundingClientRect().width - 20;
         htmlElement.style.setProperty('--drop-width', width.toString());
     }
 });
@@ -1214,7 +1215,7 @@ let scaleHtml;
 const setZones = () => {
     zones = getZones();
 
-    dropArea.replaceChildren(slowCutButton);
+    dropArea.replaceChildren(shareCuttingButton, slowCutButton);
     zones.forEach(createZone);
     scaleHtml = getScaleHtml();
 
@@ -1774,14 +1775,13 @@ const rollsPdf = () => {
     <tbody>${rolls}</tbody></table>`;
 }
 
-const piecesPdf = () => {
-    const t = pieces.map(piecePdf).join('\n');
+// Страница печати фиксированной высоты: длинная таблица налезла бы на следующую, поэтому детали идут по PIECES_ON_PAGE на страницу
+const PIECES_ON_PAGE = 25;
 
-    return t && `<div class="table"><table>
+const piecesPdf = (i) => `<div class="table"><table>
     <thead><tr><th>#</th><th>${S.length}</th><th>${S.width}</th><th>${S.quantity}</th>
     <th>${S.rotation}</th><th>${S.piece}</th><th>${S.extra}</th></tr></thead>
-    <tbody>${t}</tbody></table></div>`;
-}
+    <tbody>${pieces.slice(i, i + PIECES_ON_PAGE).map((q, k) => piecePdf(q, i + k)).join('\n')}</tbody></table></div>`;
 
 const getLogo = () => `<div class="logo">
     <svg viewBox="0 0 24 24" stroke-width="3">
@@ -1807,12 +1807,13 @@ const getSigns = (logo) => `<div class="task">
     </div>
 </div>`
 
-downloadCuttingButton.onclick = () => {
+// Страницы печати: сводка, детали по PIECES_ON_PAGE на страницу, листы
+const setPrintPage = () => {
     calc();
     scalePdf = getScalePdf();
 
     const task = getSigns(getLogo());
-    printPage.innerHTML = `<div class="block"><div class="page">
+    let html = `<div class="block"><div class="page">
         ${task}
         <div class="table">
             ${statisticsPdf()}<br><br>
@@ -1820,13 +1821,15 @@ downloadCuttingButton.onclick = () => {
             ${edgingsPdf()}<br><br>
             ${rollsPdf()}
         </div>
-    </div></div>
-    <div class="break block"><div class="page">
-        ${task}
-        ${piecesPdf()}
-    </div></div>
-    ${cuttingsPdf(task)}`;
+    </div></div>`;
+    for (let i = 0; i < pieces.length; i += PIECES_ON_PAGE) {
+        html += `<div class="break block"><div class="page">${task}${piecesPdf(i)}</div></div>`;
+    }
+    printPage.innerHTML = html + cuttingsPdf(task);
+}
 
+downloadCuttingButton.onclick = () => {
+    setPrintPage();
     window.print();
 }
 
@@ -1974,6 +1977,120 @@ const toScale = ({width, height, drops, drags}) => ({
         width, height, i: take, l: left * scalePdf, t: top * scalePdf, w: width * scalePdf, h: height * scalePdf
     }))
 });
+
+// 4.4 Выгрузка в PDF без библиотек: каждая страница печати рисуется в картинку, картинки собираются в PDF
+
+// Страница как .page в style.css, но на 7 мм шире: логотип в полосе заказа выступает за край
+const PAGE = {width: 216, height: 292};
+const MM = 96 / 25.4; // пикселей CSS в миллиметре
+const PT = 72 / 25.4; // пунктов PDF в миллиметре
+
+// Стили приложения вместе с правилами печати, экранированные для XML
+const getPdfCss = () => [...document.styleSheets].flatMap(q => [...q.cssRules]).flatMap(q => q.media ? [...q.cssRules] : [q])
+    .map(q => q.cssText).join('\n').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+// Страница -> JPEG: браузер рисует HTML внутри SVG, SVG рисуется на canvas.
+// Масштаб задан через CSS: viewBox для HTML внутри SVG Safari не применяет.
+// Размер svg продублирован в style, иначе на него действует правило для иконок (svg 50px)
+const pageJpeg = async (canvas, css, block) => {
+    const {width, height} = canvas;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" style="width: ${width}px; height: ${height}px; min-width: 0; padding: 0">
+<foreignObject width="${width}" height="${height}"><div xmlns="http://www.w3.org/1999/xhtml" id="print" style="display: block; width: ${PAGE.width}mm; height: ${PAGE.height}mm; transform: scale(${width / PAGE.width / MM}); transform-origin: 0 0">
+<style>${css}</style>${new XMLSerializer().serializeToString(block)}</div></foreignObject></svg>`;
+
+    const img = new Image();
+    await new Promise((resolve, reject) => {
+        img.onload = resolve;
+        img.onerror = reject;
+        img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    });
+
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = 'white';
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0);
+
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+    return new Uint8Array(await blob.arrayBuffer());
+}
+
+// PDF из JPEG-страниц: картинка вставляется как есть и вписывается в A4 с полями 10 мм, внизу номер страницы
+const pdfOf = (jpegs, width, height) => {
+    const parts = [];
+    const offsets = [];
+    let size = 0;
+
+    const add = (q) => {
+        q = typeof q === 'string' ? new TextEncoder().encode(q) : q;
+        parts.push(q);
+        size += q.length;
+    }
+    const obj = (...body) => {
+        offsets.push(size);
+        add(`${offsets.length} 0 obj\n`);
+        body.forEach(add);
+        add('\nendobj\n');
+    }
+
+    const k = Math.min(190 / PAGE.width, 277 / PAGE.height) * PT;
+    const [w, h, x, y] = [PAGE.width * k, PAGE.height * k, 10 * PT, 287 * PT - PAGE.height * k].map(q => q.toFixed(2));
+    const n = jpegs.length;
+
+    add('%PDF-1.4\n');
+    obj('<< /Type /Catalog /Pages 2 0 R >>');
+    obj(`<< /Type /Pages /Count ${n} /Kids [${jpegs.map((_, i) => `${3 + 3 * i} 0 R`).join(' ')}] >>`);
+    jpegs.forEach((jpeg, i) => {
+        const draw = `q ${w} 0 0 ${h} ${x} ${y} cm /I Do Q BT /F 9 Tf 0.5 g ${x} 14 Td (${i + 1}/${n}) Tj ET`;
+        obj(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Contents ${4 + 3 * i} 0 R `
+            + `/Resources << /XObject << /I ${5 + 3 * i} 0 R >> /Font << /F << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>`);
+        obj(`<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`);
+        obj(`<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`, jpeg, '\nendstream');
+    });
+
+    const xref = size;
+    add(`xref\n0 ${offsets.length + 1}\n0000000000 65535 f \n` + offsets.map(q => `${String(q).padStart(10, '0')} 00000 n \n`).join(''));
+    add(`trailer\n<< /Size ${offsets.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+    return new Blob(parts, {type: 'application/pdf'});
+}
+
+// PDF уходит в меню «Поделиться»: почта, мессенджеры, файлы. Если меню не открылось, PDF скачивается
+const sharePdf = (pdf) => {
+    const file = new File([pdf], `${(getTaskTitle(task) || S.appName).replace(/[\\/:*?"<>|]/g, '-')}.pdf`, {type: 'application/pdf'});
+    navigator.share({files: [file]}).catch(e => {
+        if (e.name === 'AbortError') return;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(file);
+        a.download = file.name;
+        a.click();
+    });
+}
+
+shareCuttingButton.onclick = async () => {
+    setPrintPage();
+
+    cutOverlayScreen.style.display = 'flex';
+    try {
+        // один canvas на все страницы: телефону хватает памяти и на большой заказ
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(PAGE.width * MM * 2);
+        canvas.height = Math.round(PAGE.height * MM * 2);
+
+        const css = getPdfCss();
+        const jpegs = [];
+        for (const block of printPage.children) jpegs.push(await pageJpeg(canvas, css, block));
+        sharePdf(pdfOf(jpegs, canvas.width, canvas.height));
+    } catch (e) {
+        // если браузер не смог нарисовать страницы, остается обычная печать
+        console.error(e);
+        window.print();
+    } finally {
+        cutOverlayScreen.style.display = 'none';
+    }
+}
+
+// «Поделиться» есть только на телефонах, которые умеют отправлять файлы
+const canSharePdf = matchMedia('(pointer: coarse)').matches && navigator.canShare?.({files: [new File([], 'a.pdf', {type: 'application/pdf'})]});
+shareCuttingButton.classList.toggle('hidden', !canSharePdf);
 
 // 5. Автоматический раскрой
 
