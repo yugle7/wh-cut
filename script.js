@@ -2053,7 +2053,7 @@ const pdfOf = (jpegs, width, height) => {
     return new Blob(parts, {type: 'application/pdf'});
 }
 
-// PDF уходит в меню «Поделиться»: почта, мессенджеры, файлы. Если меню не открылось, PDF скачивается
+// PDF уходит в меню (поделиться): почта, мессенджеры, файлы. Если меню не открылось, PDF скачивается
 const sharePdf = (pdf) => {
     const file = new File([pdf], `${(getTaskTitle(task) || S.appName).replace(/[\\/:*?"<>|]/g, '-')}.pdf`, {type: 'application/pdf'});
     navigator.share({files: [file]}).catch(e => {
@@ -2088,7 +2088,7 @@ shareCuttingButton.onclick = async () => {
     }
 }
 
-// «Поделиться» есть только на телефонах, которые умеют отправлять файлы
+// Кнопка (поделиться) есть только на телефонах, которые умеют отправлять файлы
 const canSharePdf = matchMedia('(pointer: coarse)').matches && navigator.canShare?.({files: [new File([], 'a.pdf', {type: 'application/pdf'})]});
 shareCuttingButton.classList.toggle('hidden', !canSharePdf);
 
