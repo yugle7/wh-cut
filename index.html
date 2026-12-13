@@ -762,6 +762,9 @@
 <script src="script.js"></script>
 
 <script>
+    // Просим не удалять заказы из localStorage, когда на телефоне мало места (Chrome решает сам, без вопроса)
+    navigator.storage?.persist();
+
     if (navigator.serviceWorker) {
         navigator.serviceWorker
             .register("/wh-cut/sw.js", {
