@@ -1,6 +1,6 @@
 const GHPATH = "/wh-cut";
 const APP_PREFIX = "whCut_";
-const VERSION = "1.0.136";
+const VERSION = "1.0.137";
 
 const URLS = [
     `${GHPATH}/`,
@@ -20,18 +20,22 @@ const URLS = [
 
 const CACHE_NAME = APP_PREFIX + VERSION;
 
-// Установка — кешируем файлы и активируемся сразу
+// Установка — кешируем файлы и активируемся сразу.
+// Файлы берем с сервера, а не из HTTP-кеша браузера: GitHub Pages разрешает ему 10 минут
+// не спрашивать сервер, и после обновления в кеш попали бы старые файлы
 self.addEventListener("install", (e) => {
     e.waitUntil(
         (async () => {
             const cache = await caches.open(CACHE_NAME);
-            await cache.addAll(URLS);
+            await cache.addAll(URLS.map((url) => new Request(url, {cache: "reload"})));
             self.skipWaiting();
         })()
     );
 });
 
-// Перехват запросов — сначала кеш, потом сеть (с fallback)
+// Перехват запросов — сначала сеть, без сети кеш.
+// no-cache: браузер всегда сверяется с сервером (если файл не менялся, ответ короткий — 304),
+// иначе после обновления новая страница могла подхватить старые скрипт и стили из HTTP-кеша
 self.addEventListener("fetch", (e) => {
     if (e.request.method !== "GET") return;
 
@@ -44,7 +48,7 @@ self.addEventListener("fetch", (e) => {
             const cached = await cache.match(e.request);
 
             try {
-                const response = await fetch(e.request);
+                const response = await fetch(e.request, {cache: "no-cache"});
                 if (response.ok) {
                     await cache.put(e.request, response.clone());
                 }

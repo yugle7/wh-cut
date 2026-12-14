@@ -778,12 +778,15 @@
                     reg.waiting.postMessage("skipWaiting");
                 }
 
-                navigator.serviceWorker.addEventListener(
-                    "controllerchange",
-                    () => {
-                        window.location.reload();
-                    }
-                );
+                // При первом запуске воркер только появляется, а страница и так свежая — перезагружать незачем
+                if (navigator.serviceWorker.controller) {
+                    navigator.serviceWorker.addEventListener(
+                        "controllerchange",
+                        () => {
+                            window.location.reload();
+                        }
+                    );
+                }
             });
     }
 </script>
