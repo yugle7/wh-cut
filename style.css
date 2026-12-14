@@ -263,7 +263,6 @@ section > span {
     padding: 20px;
     white-space: nowrap;
     overflow: hidden;
-    text-overflow: "clip";
     opacity: 0.6;
     mask-image: linear-gradient(to right, black 70%, transparent 100%);
     -webkit-mask-image: linear-gradient(to right, black 70%, transparent 100%);
